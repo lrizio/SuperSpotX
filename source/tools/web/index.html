@@ -1,0 +1,335 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>SuperSpot</title>
+<link rel="manifest" href="/manifest.json"><link rel="icon" href="/icon.svg"><meta name="theme-color" content="#14346c"><meta name="mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-capable" content="yes">
+<style>
+:root{--bg:#03060d;--bg2:#0a1428;--card:#060c18;--line:#243453;--txt:#e8eefc;--dim:#8fa0c4;--blue:#2d5596;--green:#147a64;--red:#d7231e;--yel:#f0cd19;--cyan:#40d3e6;--purple:#6a3fa0;--orange:#c8651b}
+*{box-sizing:border-box}
+body{margin:0;background:linear-gradient(var(--bg),var(--bg2)) fixed;color:var(--txt);font:15px/1.4 system-ui,Segoe UI,Roboto,sans-serif;min-height:100vh}
+header{background:linear-gradient(#3a72c8 0%,#244a8c 48%,#0f2a58 52%,#14346c 100%);border-bottom:2px solid var(--cyan);padding:8px 12px;display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+header h1{font-size:17px;margin:0;flex:1 1 auto}
+.chip{padding:3px 10px;border-radius:12px;font-size:13px;background:#27406e;border:1px solid #4a6aa8}
+.chip.on{background:var(--green)}.chip.warn{background:var(--red)}
+nav{display:flex;gap:6px;padding:8px 10px;overflow-x:auto}
+nav button{flex:0 0 auto}
+main{padding:0 10px 30px;max-width:900px;margin:0 auto}
+.card{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:12px;margin:10px 0;box-shadow:inset 0 3px 10px #000c,0 1px 0 #ffffff10}
+.card h2{margin:0 0 8px;font-size:14px;color:var(--dim);font-weight:600;text-transform:uppercase;letter-spacing:.06em}
+button,select,input{font:inherit;color:var(--txt)}
+button{border:2px solid #050c1c;border-radius:11px;padding:9px 15px;cursor:pointer;background:linear-gradient(#7fa9ea 0%,#3d6bb8 46%,#16336a 54%,#1a3870 100%);box-shadow:inset 0 1px 0 #ffffff66,inset 0 -2px 0 #0006,0 6px 10px #000c;text-shadow:0 -1px 1px #0009,0 1px 0 #ffffff33;font-weight:600}
+button:active{transform:translateY(4px);box-shadow:inset 0 2px 5px #0008,0 1px 2px #000c;filter:brightness(.85)}
+button.g{background:linear-gradient(#5fd9b9 0%,#1f9c80 46%,#07503f 54%,#0a5b48 100%)}button.r{background:linear-gradient(#ff8c86 0%,#e03a34 46%,#85100c 54%,#9d1511 100%)}button.o{background:linear-gradient(#ffb877 0%,#e07a2a 46%,#7a3c0b 54%,#8c4710 100%)}button.p{background:linear-gradient(#bc98f0 0%,#7d52b8 46%,#3d2266 54%,#4a2a78 100%)}
+button.sel{outline:3px solid var(--yel)}
+button.tab.act{background:linear-gradient(#ff8c86 0%,#e03a34 46%,#85100c 54%,#9d1511 100%)}
+input,select{background:#050b16;border:1px solid var(--line);border-radius:8px;padding:8px 10px}
+.row{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin:6px 0}
+.big{font-size:30px;font-weight:700;line-height:1.15}.dim{color:var(--dim)}.cy{color:var(--cyan)}.ye{color:var(--yel)}.ok{color:#4be0a0}.bad{color:#ff7a74}
+table{width:100%;border-collapse:collapse}td,th{padding:5px 6px;border-bottom:1px solid var(--line);text-align:left;font-size:14px}th{color:var(--dim);font-weight:600}
+.list{max-height:220px;overflow:auto;border:1px solid var(--line);border-radius:8px}
+.list div{padding:7px 10px;border-bottom:1px solid var(--line);cursor:pointer}.list div:hover{background:#1d2e52}
+.kv{display:grid;grid-template-columns:150px 1fr;gap:4px 10px}.kv b{color:var(--dim);font-weight:500}
+#toast{position:fixed;left:50%;bottom:16px;transform:translateX(-50%);background:#000c;border:1px solid var(--cyan);padding:8px 16px;border-radius:10px;display:none;z-index:9}
+.hide{display:none}
+@media(max-width:640px){
+body{font-size:16px}
+button{padding:12px 14px;min-height:46px}
+input,select{font-size:16px;padding:11px 10px}
+nav{position:fixed;bottom:0;left:0;right:0;z-index:5;background:#050a16;border-top:2px solid var(--cyan);padding:6px;gap:4px;justify-content:space-between}
+nav button{flex:1 1 0;padding:10px 2px;font-size:12.5px;min-height:44px;border-radius:9px}
+main{padding-bottom:84px}
+.big{font-size:25px}.kv{grid-template-columns:1fr}
+td,th{padding:7px 4px;font-size:13px}
+#toast{bottom:76px}
+.row button{flex:1 1 40%}
+}
+</style></head><body>
+<header><h1>SuperSpot <span id="fw" class="dim"></span></h1><span class="chip" id="cWifi">Wi-Fi</span><span class="chip" id="cTx">RX only</span><span class="chip" id="cMode">-</span><span class="chip" id="cNet">net</span><span class="chip" id="cLive">polling</span></header>
+<nav id="nav"></nav>
+<main>
+
+<section id="p-home">
+<div class="card"><h2>Activity</h2><div class="big" id="hBig">-</div><div class="dim" id="hSub">-</div><div id="hLine" class="row dim"></div></div>
+<div class="card" id="qCard"><h2>Quick</h2><div class="row" id="qBtns"></div></div>
+<div class="card"><h2>Connection</h2><div id="netLine" class="dim">-</div><div class="row"><button onclick="cmd('health_check')">CHECK NOW</button></div></div>
+<div class="card"><h2>Mode</h2><div class="row"><button id="m1" onclick="cmd('mode',{v:1})">D-STAR</button><button id="m2" class="p" onclick="cmd('mode',{v:2})">YSF</button><button id="m3" class="o" onclick="cmd('mode',{v:3})">DMR</button><button id="m4" class="r" onclick="cmd('mode',{v:4})">P25</button><button id="m5" class="g" onclick="cmd('mode',{v:5})">NXDN</button><button id="m6" onclick="cmd('mode',{v:6})">M17</button></div><div class="dim">One RF mode at a time. Changing the mode reconfigures the modem.</div></div>
+<div class="card"><h2>Reflector / network</h2><div id="hLink"></div></div>
+</section>
+
+<section id="p-link" class="hide">
+<div class="card" id="linkDstar"><h2>D-STAR reflector (DExtra / DCS / DPlus)</h2>
+<div class="row"><span>Linked to</span><span class="big ye" id="dTarget">-</span></div><div class="dim" id="dMsg"></div>
+<div class="row"><select id="dProto"><option value="xrf">XRF (DExtra)</option><option value="dcs">DCS</option><option value="ref">REF (DPlus)</option></select>
+<input id="dNum" placeholder="number e.g. 757, or IP[:port]" size="14">
+<select id="dMod"></select></div>
+<div class="row"><input id="dQ" placeholder="search reflector list" size="22"><span class="dim" id="dN"></span></div>
+<div class="list" id="dRes"></div>
+<div class="row"><button class="g" onclick="dstarLink()">LINK</button><button class="r" onclick="cmd('dstar_unlink')">UNLINK</button></div>
+<div class="row" id="dCommon"></div><div class="row" id="dRecent"></div></div>
+
+<div class="card" id="linkDv"><h2><span id="vTitle">P25</span> reflector</h2>
+<div class="row"><span>Linked to</span><span class="big ye" id="vTarget">-</span></div><div class="dim" id="vMsg"></div><div class="bad" id="vWarn"></div>
+<div class="row"><input id="vSel" size="26" autocomplete="off"></div><div class="dim" id="vHelp"></div>
+<div class="row"><input id="vQ" placeholder="search the list by name or number" size="26"></div>
+<div class="list" id="vRes"></div>
+<div class="row"><button class="g" onclick="cmd('dv_link',{v:val('vSel')})">LINK</button><button class="r" onclick="cmd('dv_unlink')">UNLINK</button></div>
+<div class="row" id="vCommon"></div><div class="row" id="vRecent"></div></div>
+
+<div class="card" id="linkYsf"><h2>YSF / FCS reflector</h2>
+<div class="row"><span>Linked to</span><span class="big ye" id="yTarget">-</span></div><div class="dim" id="yMsg"></div>
+<div class="row"><select id="yProto"><option value="ysf">YSF</option><option value="fcs">FCS</option></select>
+<input id="yNum" placeholder="id e.g. 500, FCS 1, or IP[:port]" size="16"><input id="yRoom" placeholder="FCS room 01-99" size="12" inputmode="numeric"></div>
+<div class="row"><input id="yQ" placeholder="search YSF reflectors by name or id" size="26"></div>
+<div class="list" id="yRes"></div>
+<div class="row"><button class="g" onclick="ysfLink()">LINK</button><button class="r" onclick="cmd('ysf_unlink')">UNLINK</button></div>
+<div class="row" id="yCommon"></div><div class="row" id="yRecent"></div></div>
+
+<div class="card" id="linkDmr"><h2>DMR network</h2>
+<div class="row"><span class="big" id="rState">-</span></div><div class="dim" id="rMsg"></div>
+<div class="row"><button class="g" onclick="cmd('dmr_net',{v:'on'})">CONNECT</button><button class="r" onclick="cmd('dmr_net',{v:'off'})">DISCONNECT</button></div>
+<div class="row"><input id="tgNum" type="number" min="1" max="16777215" placeholder="talkgroup number" style="width:12em"><button class="g" onclick="setTg()">SET TALKGROUP</button><button class="o" onclick="cmd('dmr_tg',{v:0})">DEFAULT LIST</button></div>
+<div class="row" id="tgCommon"></div><div class="row" id="tgRecent"></div><div class="dim" id="tgOpts"></div>
+<div class="dim">To talk, set the same talkgroup on the radio (colour code 1, time slot 2).</div></div>
+</section>
+
+<section id="p-heard" class="hide"><div class="card"><h2>Last heard</h2><table><thead><tr><th>Src</th><th>Mode</th><th>Callsign</th><th>To</th><th>Via</th><th>Frames</th><th>dBm</th><th>Ago</th><th></th></tr></thead><tbody id="hTable"></tbody></table><div class="dim" id="hNone"></div></div>
+<div class="card"><h2>Call history (kept through restarts)</h2><div class="row"><button class="p" onclick="loadCalls()">SHOW HISTORY</button><a href="/api/calls?csv=1&n=2000"><button>DOWNLOAD CSV</button></a><button class="r" onclick="if(confirm('Delete the whole call history?'))cmd('calllog_clear')">CLEAR</button></div>
+<table><thead><tr><th>Time</th><th>Src</th><th>Mode</th><th>Callsign</th><th>Via</th><th>dBm</th></tr></thead><tbody id="cTable"></tbody></table><div class="dim" id="cNone"></div></div></section>
+
+<section id="p-radio" class="hide">
+<div class="card"><h2>Modem</h2><div class="kv" id="rKv"></div></div>
+<div class="card"><h2>Power and presets</h2>
+<div class="row"><input type="range" id="pwrR" min="1" max="100" style="width:200px" oninput="$('pwrV').textContent=this.value+' %'"><span id="pwrV" class="big">-</span><button onclick="cmd('power',{v:val('pwrR')})">SET POWER</button></div>
+<div id="presetList"></div>
+<div class="row"><input id="prName" placeholder="preset name" size="14"><button class="g" onclick="cmd('preset_save',{name:val('prName')})">SAVE CURRENT FREQUENCY + POWER</button></div>
+<div class="dim">A preset keeps a frequency and a power, for example a quiet channel in a new city, or low power in a hotel room. Up to 8. USE applies both. Saving with an existing name replaces that preset.</div></div>
+<div class="card"><h2>Profiles</h2>
+<div id="pfList" class="dim">-</div>
+<div class="row"><input id="pfName" maxlength="12" placeholder="profile name" style="width:130px"> <label><input type="checkbox" id="pfBind"> apply on this Wi-Fi network</label> <button class="p" onclick="cmd('profile_save',{name:$('pfName').value,bind:$('pfBind').checked?1:0})">SAVE CURRENT SET-UP</button></div>
+<div class="dim">A profile keeps the mode, frequency, power and the reflector (or DMR network) that is linked now. AUTO makes it apply itself whenever the unit joins the network it is bound to.</div></div>
+<div class="card"><h2>Screen</h2>
+<div class="row">Day brightness <input type="range" id="scDay" min="1" max="100" style="width:160px" oninput="$('scDayV').textContent=this.value+' %'" onchange="cmd('screen',{day:this.value})"><span id="scDayV" class="big">-</span></div>
+<div class="row">Dim level <input type="range" id="scDim" min="1" max="100" style="width:160px" oninput="$('scDimV').textContent=this.value+' %'" onchange="cmd('screen',{dim:this.value})"><span id="scDimV" class="big">-</span> after
+<select id="scIdle" onchange="cmd('screen',{idle:this.value})"><option value="0">never</option><option value="30">30 s</option><option value="60">1 min</option><option value="300">5 min</option><option value="600">10 min</option></select> without a touch</div>
+<div class="row">Night level <input type="range" id="scNight" min="1" max="100" style="width:160px" oninput="$('scNightV').textContent=this.value+' %'" onchange="cmd('screen',{night:this.value})"><span id="scNightV" class="big">-</span><button class="p" id="scNightB" onclick="cmd('screen',{night_on:S.screen.night_on?0:1})">NIGHT</button></div>
+<div class="row"><label><input type="checkbox" id="scAlert" onchange="cmd('screen',{alert:this.checked?1:0})"> wake the screen when a call arrives (even when dimmed or at night)</label></div>
+<div class="dim">Night mode keeps the screen at the night level until you switch it off (a dark car or room). On the touch screen: tap the SuperSpot name at the top. A touch brings a dimmed screen back to day brightness.</div></div>
+<div class="card"><h2>Frequency</h2><div class="row"><input id="freqIn" size="10" inputmode="decimal"> MHz <button onclick="cmd('freq',{v:val('freqIn')})">SET</button></div>
+<div class="dim" id="freqMsg">Any VHF or UHF frequency the modem hardware supports. Simplex: receive and transmit on the same frequency. The modem refuses a frequency its hardware cannot do and the unit goes back to the old one.</div></div>
+<div class="card"><h2>Frequency offset <span id="offFor" class="dim"></span></h2><div class="row"><input id="offIn" size="8" inputmode="numeric"> Hz <button onclick="cmd('offset',{v:val('offIn')})">SAVE</button></div>
+<div class="dim">Applied to RX and TX and saved. These modems usually need about -475 Hz; YSF (C4FM) needs it right, D-STAR and DMR are more forgiving.</div></div>
+<div class="card"><h2>Echo test</h2><div class="row"><button id="armB" onclick="cmd('arm',{v:'toggle'})">ARM TX</button><button onclick="cmd('clear')">CLEAR COUNTERS</button></div>
+<div class="dim">ARM TX only affects the D-STAR echo test (UR = E). Reflector calls transmit whenever you are linked.</div></div>
+</section>
+
+<section id="p-wifi" class="hide">
+<div class="card"><h2>Wi-Fi</h2><div class="kv" id="wKv"></div><div class="row"><button onclick="cmd('wifi_scan');setTimeout(wifi,1500)">SCAN</button></div>
+<div class="row"><button class="o" id="apBtn" onclick="cmd('ap',{v:(S&&S.ap&&S.ap.on)?'off':'on'})">SETUP NETWORK</button><button onclick="if(confirm('Make a new setup-network password? The old one stops working.'))cmd('ap_newpass')">NEW SETUP PASSWORD</button><span class="dim" id="apInfo"></span></div>
+<div class="list" id="wList"></div>
+<div class="row"><input id="wSsid" placeholder="network name" size="18"><input id="wPass" type="password" placeholder="password (blank = saved/open)" size="22"><button class="g" onclick="wifiConnect()">CONNECT</button><button class="r" onclick="cmd('wifi_forget',{ssid:val('wSsid')})">FORGET</button></div>
+<div class="dim" id="wSaved"></div></div></section>
+
+<section id="p-log" class="hide">
+<div class="card"><h2>Live log</h2>
+<div class="row"><label><input type="checkbox" id="logQuiet" checked> hide the periodic status lines</label><label><input type="checkbox" id="logPause"> pause</label><button onclick="logClear()">CLEAR</button><a href="/api/log?dl=1"><button type="button">DOWNLOAD</button></a></div>
+<pre id="logPre" style="height:420px;overflow:auto;background:#050b16;border:1px solid var(--line);border-radius:8px;padding:8px;font-size:12px;line-height:1.35;white-space:pre-wrap;margin:0"></pre>
+<div class="dim">What the unit prints on its USB port, live. The download holds the last 48 KB.</div></div></section>
+
+<section id="p-sys" class="hide">
+<div class="card"><h2>System</h2><div class="kv" id="sKv"></div><div class="row"><button class="r" onclick="if(confirm('Reboot the hotspot?'))cmd('reboot')">REBOOT</button></div></div>
+<div class="card"><h2>Reflector lists</h2><div class="kv" id="hdKv"></div>
+<div class="row"><button class="o" id="hdBtn" onclick="hostsUpdate()">UPDATE LISTS NOW</button></div>
+<p class="dim" id="hdNote" style="margin:8px 0 0"></p></div>
+<div class="card"><h2>Login</h2>
+<div class="row"><input id="lgUser" placeholder="user name" size="14" autocomplete="off"><input id="lgPass" type="password" placeholder="new password (6 or more)" size="22" autocomplete="new-password"><input id="lgPass2" type="password" placeholder="repeat password" size="18" autocomplete="new-password"><button class="o" onclick="changeLogin()">SAVE LOGIN</button></div>
+<div class="dim" id="lgMsg">Used by this web page. Firmware update and restore only work while a login is set. If you forget it, send W on the USB serial port to go back to the password in include/web_secrets.h (or to no password).</div></div>
+<div class="card"><h2>Device name</h2>
+<div class="row"><input id="nmDev" placeholder="name, e.g. Shack North" size="24" maxlength="24" autocomplete="off"><button class="o" onclick="changeName()">SAVE NAME</button></div>
+<div class="row"><input id="dmrid" type="number" min="100000" max="9999999" placeholder="Your DMR ID" size="9" style="width:9em"><input id="essid" type="number" min="0" max="99" placeholder="DMR ESSID 0-99" size="8" style="width:9em"><button class="o" onclick="changeEssid()">SAVE DMR ID + ESSID</button><span class="dim" id="dmrIdTxt"></span></div>
+<div class="dim" id="nmMsg">Shown on the hotspot monitors and used as the network name (lower case, dashes: "Shack North" becomes shack-north.local). The hotspot restarts to apply it. Type your own DMR ID in the first box (no recompile needed). Every hotspot that logs in to the DMR network needs its own ESSID (the last two digits of its DMR login ID), or two of them kick each other off.</div></div>
+<div class="card"><h2>Firmware update</h2>
+<div class="dim" id="otaNote">Choose the firmware.bin built by PlatformIO (.pio/build/nextion/firmware.bin), then UPLOAD. The unit installs it and restarts; the page reconnects by itself.</div>
+<div class="row"><input type="file" id="otaFile" accept=".bin"><button class="g" onclick="otaUpload()">UPLOAD</button></div>
+<div class="row"><progress id="otaBar" value="0" max="100" style="width:100%;display:none"></progress></div><div id="otaMsg" class="dim"></div></div>
+<div class="card"><h2>Modem firmware (MMDVM hat)</h2>
+<div class="dim">For a single-radio MMDVM_HS_Hat with a 14.7456 MHz crystal, with BOOT0 wired to GPIO4 and reset to GPIO5. Choose a .bin built to start at address 0x08000000, from a source you trust. The file is checked first, then you are asked before the modem is erased. Do not remove power while it writes. Needs a web login.</div>
+<div class="row"><input type="file" id="modFile" accept=".bin"><button class="r" id="modBtn" onclick="modUpload()">CHECK AND WRITE</button></div>
+<div id="modMsg" class="dim"></div></div>
+<div class="card"><h2>Settings backup</h2>
+<div class="row"><a href="/api/config"><button type="button">DOWNLOAD BACKUP</button></a><label><input type="checkbox" id="bkWifi" onchange="$('bkLink').href='/api/config'+(this.checked?'?wifi=1':'')"> include Wi-Fi passwords</label><a id="bkLink" href="/api/config"></a></div>
+<div class="row"><input type="file" id="rsFile" accept=".json"><button class="o" onclick="restoreSettings()">RESTORE</button></div>
+<div class="dim" id="rsMsg">The backup holds the mode, frequency, offsets, the last reflectors and (if you tick it) the saved Wi-Fi networks. Restoring replaces them and restarts the unit. Firmware update and restore need a web password.</div></div>
+<div class="card"><h2>Reset to Defaults</h2>
+<div class="row"><button class="r" onclick="resetDefaults()">RESET TO DEFAULTS</button></div>
+<div class="dim" id="dfMsg">Puts the settings back to their factory values and restarts the unit. Wi-Fi networks, the web login, the device name, the DMR ESSID and the call history are kept. You are asked to confirm first. Needs a web login. Download a settings backup first if you may want your settings back.</div></div>
+<div class="card"><h2>API</h2><div class="dim">GET /api/state &nbsp; GET /m5status.php (ShackDash, add as type WPSD hotspot) &nbsp; POST /api/cmd</div></div>
+</section>
+
+</main><div id="toast"></div>
+<script>
+var S=null,tab='home',TABS=[['home','Home'],['link','Link'],['heard','Heard'],['radio','Radio'],['wifi','Wi-Fi'],['log','Log'],['sys','System']];
+function $(i){return document.getElementById(i)}
+function val(i){return $(i).value}
+function toast(t){var e=$('toast');e.textContent=t;e.style.display='block';clearTimeout(toast.t);toast.t=setTimeout(function(){e.style.display='none'},2600)}
+function esc(s){return String(s==null?'':s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;')}
+function cmd(c,p){var b=new URLSearchParams();b.set('c',c);for(var k in (p||{}))b.set(k,p[k]);
+ return fetch('/api/cmd',{method:'POST',body:b}).then(function(r){return r.json()}).then(function(j){toast((j.ok?'':'Error: ')+(j.msg||c));poll()}).catch(function(e){toast('No answer from the hotspot')})}
+function buildNav(){var h='';TABS.forEach(function(t){h+='<button class="tab'+(t[0]==tab?' act':'')+'" onclick="show(\''+t[0]+'\')">'+t[1]+'</button>'});$('nav').innerHTML=h}
+function show(t){tab=t;TABS.forEach(function(x){$('p-'+x[0]).classList.toggle('hide',x[0]!=t)});buildNav();if(t=='wifi')wifi();if(t=='link')render();if(t=='log')logRender();if(t=='sys')hostdb()}
+function loadCalls(){fetch('/api/calls?n=300').then(function(r){return r.json()}).then(function(a){var t='';a.forEach(function(c){var d=c.t?new Date(c.t*1000).toLocaleString([], {month:'short',day:'numeric',hour:'2-digit',minute:'2-digit'}):'-';t+='<tr><td>'+d+'</td><td'+(c.src=='RF'?'':' class="cy"')+'>'+c.src+'</td><td>'+c.mode+'</td><td>'+esc(c.call)+(c.sfx?'/'+esc(c.sfx):'')+'</td><td>'+esc(c.via)+'</td><td>'+(c.rssi||'')+'</td></tr>'});$('cTable').innerHTML=t;$('cNone').textContent=t?a.length+' calls shown (newest first). The time is from this device.':'no calls kept yet'}).catch(function(){toast('Could not load the history')})}
+function quickUnlink(){cmd(S.mode==1?'dstar_unlink':S.mode==2?'ysf_unlink':S.mode==3?'dmr_net':'dv_unlink',S.mode==3?{v:'off'}:{})}
+var HV=[];function hl(i){var h=HV[i];if(h)cmd('heard_link',{v:h.via,m:h.mode})}
+function ago(s){if(s<0)return '-';if(s<90)return s+' s';if(s<5400)return Math.round(s/60)+' min';return Math.round(s/3600)+' h'}
+function fmtHz(h){return (h/1e6).toFixed(4)+' MHz'}
+function render(){if(!S)return;var m=S.modem,mode=S.mode;
+ $('fw').textContent='v'+S.fw;$('cWifi').textContent=S.wifi.ok?S.wifi.ssid+' '+S.wifi.rssi+' dBm':'no Wi-Fi';$('cWifi').className='chip'+(S.wifi.ok?'':' warn');
+ var linked=(mode==1&&S.dstar.linked)||(mode==2&&S.ysf.linked)||(mode>3&&S.dv&&S.dv.linked);
+ $('cTx').textContent=linked?'TX live: linked':(S.tx.armed?'TX ARMED '+Math.ceil(S.tx.armed_s/60)+'m':'RX only');$('cTx').className='chip'+(linked?' on':(S.tx.armed?' warn':''));
+ $('cMode').textContent=S.mode_name;
+ ['m1','m2','m3','m4','m5','m6'].forEach(function(id,i){$(id).classList.toggle('sel',mode==i+1)});
+ // activity
+ var big='Listening',cls='',sub=fmtHz(m.rx_hz)+'  '+S.mode_name;
+ if(!m.alive){big='NO MODEM';cls='bad'}
+ else if(m.activity_age>=0&&m.activity_age<2&&S.heard.length){var h=S.heard[0];big='RX  '+h.call+(h.sfx?'/'+h.sfx:'');cls='ok'}
+ else if(mode==1&&S.dstar.call_age>=0&&S.dstar.call_age<3){big='REF  '+S.dstar.call+(S.dstar.call_sfx?'/'+S.dstar.call_sfx:'');cls='cy'}
+ else if(mode==2&&S.ysf.call_age>=0&&S.ysf.call_age<3){big='REF  '+S.ysf.call;cls='cy'}
+ else if(mode>3&&S.dv&&S.dv.call_age>=0&&S.dv.call_age<3){big='REF  '+S.dv.call;cls='cy'}
+ else if(mode==3&&S.dmr.call_age>=0&&S.dmr.call_age<3){big='NET  '+S.dmr.call_src+' to TG '+S.dmr.call_tg;cls='cy'}
+ $('hBig').textContent=big;$('hBig').className='big '+cls;$('hSub').textContent=sub+'   modem '+m.state+(m.configured?'':'  (configuring)')+(S.rssi?'   signal '+S.rssi+' dBm':'');
+ var q='';(S.profiles||[]).forEach(function(p,i){q+='<button class="p" onclick="cmd(\'profile_use\',{v:'+i+'})">'+esc(p.name)+'</button>'});
+ q+='<button class="o" onclick="cmd(\'screen\',{night_on:S.screen.night_on?0:1})">'+(S.screen.night_on?'NIGHT OFF':'NIGHT')+'</button><button class="r" onclick="quickUnlink()">UNLINK</button>';$('qBtns').innerHTML=q;
+ $('hLine').innerHTML='<span>D-STAR hdr '+m.dstar_hdr+' voice '+m.dstar_voice+'</span><span>YSF frames '+m.ysf_frames+'</span><span>DMR frames '+m.dmr_frames+'</span><span>P25 '+m.p25_frames+'</span><span>NXDN '+m.nxdn_frames+'</span><span>M17 '+m.m17_frames+'</span><span>NAKs '+m.naks+'</span>';
+ var l='';
+ if(mode==1)l='<div class="big ye">'+esc(S.dstar.target||'-')+'</div><div class="dim">'+esc(S.dstar.msg)+(S.dstar.tx_note?'  | last call not sent: '+esc(S.dstar.tx_note):'')+'</div>';
+ else if(mode==2)l='<div class="big ye">'+esc(S.ysf.target||'-')+'</div><div class="dim">'+esc(S.ysf.msg)+(S.ysf.tx_note?'  | last call not sent: '+esc(S.ysf.tx_note):'')+'</div>';
+ else if(mode>3&&S.dv)l='<div class="big ye">'+esc(S.dv.target||'-')+'</div><div class="dim">'+esc(S.dv.msg)+(S.dv.tx_note?'  | last call not sent: '+esc(S.dv.tx_note):'')+'</div>'+(mode==6&&!m.m17_ok?'<div class="bad">M17 needs MMDVM hat firmware 1.6 or newer</div>':'');
+ else l='<div class="big ye">'+(S.dmr.tg?'TG '+S.dmr.tg:'Default talkgroups')+'</div><div>'+esc(S.dmr.state)+'</div><div class="dim">'+esc(S.dmr.msg)+'</div>';
+ $('hLink').innerHTML=l;
+ // link tab
+ $('linkDstar').classList.toggle('hide',mode!=1);$('linkYsf').classList.toggle('hide',mode!=2);$('linkDmr').classList.toggle('hide',mode!=3);$('linkDv').classList.toggle('hide',mode<4);
+ if(mode>3&&S.dv)renderDv(mode,m);
+ $('dTarget').textContent=(S.dstar.linked?'':'(not linked) ')+(S.dstar.target||'-');$('dMsg').textContent=S.dstar.msg;
+ $('yTarget').textContent=(S.ysf.linked?'':'(not linked) ')+(S.ysf.target||'-');$('yMsg').textContent=S.ysf.msg;
+ $('rState').textContent=S.dmr.state;$('rMsg').textContent=S.dmr.msg+(S.dmr.tx_note?'  | '+S.dmr.tx_note:'');
+ $('tgOpts').textContent=(S.dmr.tg?'Selected: TG '+S.dmr.tg:'Default list')+'  ('+S.dmr.options+')';
+ var t='';S.dmr.recent.forEach(function(x){t+='<button onclick="cmd(\'dmr_tg\',{v:'+x+'})">TG '+x+'</button>'});$('tgRecent').innerHTML=t?'<span class="dim">recent:</span>'+t:'';
+ var r='';S.dstar.recent.forEach(function(x){r+='<button onclick="pickD(\''+x+'\')">'+esc(x)+'</button>'});$('dRecent').innerHTML=r?'<span class="dim">recent:</span>'+r:'';
+ r='';S.ysf.recent.forEach(function(x){r+='<button onclick="pickY(\''+x.code+'\')">'+esc(x.label)+'</button>'});$('yRecent').innerHTML=r?'<span class="dim">recent:</span>'+r:'';
+ renderCommon(mode);
+ // heard
+ var t='';HV=[];S.heard.forEach(function(h,i){var lk=h.src!='RF'&&h.mode!='DMR'&&h.via;HV[i]=lk?{via:h.via,mode:{'YSF':2,'P25':4,'NXDN':5,'M17':6}[h.mode]||1}:null;t+='<tr><td'+(h.src=='RF'?'':' class="cy"')+'>'+h.src+'</td><td>'+h.mode+'</td><td>'+esc(h.call)+(h.sfx?'/'+esc(h.sfx):'')+'</td><td>'+esc(h.to)+'</td><td>'+esc(h.via)+'</td><td>'+h.frames+'</td><td>'+(h.rssi||'')+'</td><td>'+ago(h.age)+'</td><td>'+(lk?'<button class="g" onclick="hl('+i+')">LINK</button>':'')+'</td></tr>'});
+ $('hTable').innerHTML=t;$('hNone').textContent=t?'':'nothing heard yet (RF calls and calls from reflectors / the DMR network since the last clear)';
+ // radio
+ $('rKv').innerHTML='<b>State</b><span>'+m.state+(m.alive?'':' (silent)')+'</span><b>Version</b><span>'+esc(m.desc)+'</span><b>RX</b><span>'+fmtHz(m.rx_hz)+'</span><b>TX</b><span>'+fmtHz(m.tx_hz)+'</span><b>Power</b><span>'+m.power+' %</span><b>Offset</b><span>'+m.offset+' Hz</span><b>NAKs</b><span>'+m.naks+'</span>';
+ if(document.activeElement!==$('offIn'))$('offIn').value=m.offset;if(document.activeElement!==$('freqIn'))$('freqIn').value=(m.freq_hz/1e6).toFixed(4);if(m.freq_msg)$('freqMsg').textContent=m.freq_msg;
+ (function(){if(document.activeElement!==$('pwrR')){$('pwrR').value=m.power;$('pwrV').textContent=m.power+' %'}
+ var h='';S.presets.forEach(function(p,i){h+='<div class="row"><b>'+esc(p.name)+'</b> '+(p.hz/1e6).toFixed(4)+' MHz &nbsp;'+p.pwr+' % <button class="g" onclick="cmd('+"'preset_apply'"+',{v:'+i+'})">USE</button><button class="r" onclick="cmd('+"'preset_del'"+',{v:'+i+'})">DELETE</button></div>'});$('presetList').innerHTML=h})();
+(function(){var el=$('pfList'),ps=S.profiles||[],M=['','D-STAR','YSF','DMR','P25','NXDN','M17'];
+ el.innerHTML=ps.length?ps.map(function(p,i){return '<div class="row"><b>'+esc(p.name)+'</b> '+M[p.mode]+' '+(p.hz/1e6).toFixed(4)+' MHz '+p.pwr+'% '+esc(p.link||'no link')+(p.ssid?' <span class="dim">@ '+esc(p.ssid)+'</span>':'')+' <button class="p" onclick="cmd(\'profile_use\',{v:'+i+'})">USE</button> <button onclick="cmd(\'profile_bind\',{v:'+i+'})">'+(p.ssid?'AUTO: ON':'AUTO')+'</button> <button onclick="cmd(\'profile_del\',{v:'+i+'})">DELETE</button></div>'}).join(''):'none yet'})();
+(function(){var s=S.screen;
+ [['scDay','scDayV',s.day],['scDim','scDimV',s.dim],['scNight','scNightV',s.night]].forEach(function(a){if(document.activeElement!==$(a[0])){$(a[0]).value=a[2];$(a[1]).textContent=a[2]+' %'}});
+ if(document.activeElement!==$('scIdle'))$('scIdle').value=String(s.idle);$('scAlert').checked=!!s.alert;$('scNightB').textContent=s.night_on?'NIGHT: ON (switch off)':'NIGHT: OFF (switch on)'})();
+$('offFor').textContent='(applies to '+m.offset_for+')';$('armB').textContent=S.tx.armed?'DISARM TX':'ARM TX';$('armB').className=S.tx.armed?'r':'';
+ // wifi/system
+ (function(){var n=S.net,ok=n.internet=='ok',bad=n.internet=='captive portal'||n.internet=='no internet';
+ function pr(r,l){return r>=0?(r+' ms'+(l>0?', '+l+'% lost':'')):(l>=0?'no reply':'-')}
+ var h='Internet: <b class="'+(ok?'ok':bad?'bad':'dim')+'">'+n.internet+'</b> &nbsp; to the world '+pr(n.in_rtt,n.in_loss)+' &nbsp; Wi-Fi router '+pr(n.gw_rtt,n.gw_loss);
+ if(n.host)h+=' &nbsp; '+esc(n.host)+' '+pr(n.host_rtt,n.host_loss);
+ if(n.internet=='captive portal')h+='<br><b class="bad">The network wants a sign-in on a web page. The hotspot cannot do that: sign in with a phone, or use another network.</b>';
+ if(n.internet=='no internet')h+='<br><b class="bad">Wi-Fi is connected but nothing gets through. After about 75 seconds the hotspot moves to another saved network if one is in range.</b>';
+ $('netLine').innerHTML=h;$('cNet').textContent=n.in_rtt>=0?('net '+n.in_rtt+' ms'):('net '+n.internet);$('cNet').className='chip'+(bad?' warn':(ok&&n.quality<=1)?' on':'')})();
+$('apBtn').textContent=S.ap.on?'SETUP NETWORK: ON (switch off)':'SETUP NETWORK';$('apInfo').textContent=S.ap.on?('join "'+S.ap.ssid+'", password '+S.ap.pass+', then open http://192.168.50.1/ ('+S.ap.clients+' connected)'):'starts by itself when no saved network is found';$('wKv').innerHTML='<b>Network</b><span>'+esc(S.wifi.ssid||'-')+'</span><b>Signal</b><span>'+S.wifi.rssi+' dBm</span><b>IP</b><span>'+S.wifi.ip+'</span><b>Status</b><span>'+esc(S.wifi.msg)+'</span>';
+ $('otaNote').className=S.secured?'dim':'bad';$('dmrIdTxt').textContent='DMR login ID '+S.dmr_id;if(document.activeElement!==$('dmrid')&&!$('dmrid').value)$('dmrid').value=Math.floor(S.dmr_id/100);if(document.activeElement!==$('essid')&&!$('essid').value)$('essid').value=S.essid;if(document.activeElement!==$('nmDev')&&!$('nmDev').value)$('nmDev').value=S.name||'';if(document.activeElement!==$('lgUser')&&!$('lgUser').value)$('lgUser').value=S.web_user||'';$('sKv').innerHTML='<b>Firmware</b><span>'+S.fw+'</span><b>Uptime</b><span>'+ago(S.uptime)+'</span><b>Free heap</b><span>'+S.heap+' bytes</span><b>Boot count</b><span>'+S.boots+'</span><b>Last restart</b><span>'+esc(S.reset)+'</span><b>Host</b><span>'+S.host+'.local</span><b>Web password</b><span>'+(S.secured?'set':'NOT set: firmware update and restore are disabled')+'</span>';
+}
+function poll(){fetch('/api/state').then(function(r){return r.json()}).then(function(j){S=j;render()}).catch(function(){$('cWifi').textContent='offline';$('cWifi').className='chip warn'})}
+// D-STAR link
+(function(){var o='';for(var i=0;i<26;i++){var c=String.fromCharCode(65+i);o+='<option>'+c+'</option>'}$('dMod').innerHTML=o;$('dMod').value='D'})();
+function dstarLink(){var n=val('dNum').trim();cmd('dstar_link',{name:n.indexOf('.')>=0?(n.indexOf('@')>0?n:val('dProto').toLowerCase()+'@'+n):val('dProto').toUpperCase()+n.replace(/[^0-9A-Za-z]/g,''),module:val('dMod')})}
+function pickD(x){var n=x.substr(0,6),m=x.substr(7,1);cmd('dstar_link',{name:n,module:m})}
+function pickY(code){var f=code.charAt(0)=='F',n=code.substr(1);cmd('ysf_link',{proto:f?'fcs':'ysf',name:f?n.substr(0,3):n,room:f?n.substr(3):''})}
+// the short common list of the mode in use (from src/common_refs.h): one drop-down, choosing an entry does the same as a recent button
+var cmSig='';
+function renderCommon(mode){var l=S.common||[],id={1:'dCommon',2:'yCommon',3:'tgCommon'}[mode]||'vCommon',sig=mode+':'+l.map(function(x){return x.code}).join();
+ if(sig==cmSig)return;cmSig=sig;['dCommon','yCommon','tgCommon','vCommon'].forEach(function(i){$(i).innerHTML=''});
+ var word=mode>=3&&mode<=5?'talkgroup':'reflector',h='<select onchange="pickCommon('+mode+',this)"><option value="">common '+word+'s - choose to '+(mode==3?'select':'link')+'</option>';
+ l.forEach(function(x){h+='<option value="'+esc(x.code)+'">'+esc(x.label)+'</option>'});$(id).innerHTML=h+'</select>'}
+function pickCommon(mode,e){var c=e.value;e.value='';e.blur();if(!c||!S||S.mode!=mode)return;
+ if(mode==1)pickD(c);else if(mode==2)pickY(c);else if(mode==3)cmd('dmr_tg',{v:c});else cmd('dv_link',{v:c})}
+function setTg(){var n=val('tgNum');if(n)cmd('dmr_tg',{v:n})}
+function ysfLink(){cmd('ysf_link',{proto:val('yProto'),name:val('yNum'),room:val('yRoom')})}
+var qt={};
+function search(kind,inp,res){clearTimeout(qt[kind]);qt[kind]=setTimeout(function(){var q=val(inp);
+ if(kind=='dv'){var t=dvMode==4?'p25':dvMode==5?'nxdn':'m17';fetch('/api/hosts?type='+t+'&q='+encodeURIComponent(q)).then(function(r){return r.json()}).then(function(a){var h='';a.forEach(function(x){h+='<div onclick="fillDv(\''+x.id+'\')">'+x.id+'  '+esc(x.n)+'</div>'});$(res).innerHTML=h||'<div class="dim">no match</div>'});return}
+ var url=kind=='ysf'?'/api/hosts?type=ysf&q='+encodeURIComponent(q):'/api/hosts?type='+val('dProto')+'&q='+encodeURIComponent(q);
+ fetch(url).then(function(r){return r.json()}).then(function(a){var h='';a.forEach(function(x){h+=kind=='ysf'?'<div onclick="fillY(\''+x.id+'\')">'+x.id+'  '+esc(x.n)+'</div>':'<div onclick="fillD(\''+x.n+'\')">'+x.n+'  <span class="dim">'+x.ip+'</span></div>'});$(res).innerHTML=h||'<div class="dim">no match</div>'})},250)}
+function fillD(n){$('dNum').value=n.substr(3)}
+function fillY(id){$('yProto').value='ysf';$('yNum').value=id}
+$('dQ').oninput=function(){search('d','dQ','dRes')};$('vQ').oninput=function(){search('dv','vQ','vRes')};$('yQ').oninput=function(){search('ysf','yQ','yRes')};$('dProto').onchange=function(){search('d','dQ','dRes')};
+// P25 / NXDN / M17
+var dvMode=0,DVR=[];
+function renderDv(mode,m){var v=S.dv;if(mode!=dvMode){dvMode=mode;$('vSel').value='';$('vQ').value='';
+  $('vSel').placeholder=mode==6?'e.g. VK7 C':'talkgroup, e.g. 505';
+  $('vHelp').textContent=mode==6?'Reflector and module letter, or host:port and a module letter. Empty = the selected one.':'Talkgroup number from the list, or TG@host:port for a reflector that is not in it. Empty = the selected one.';
+  search('dv','vQ','vRes')}
+ $('vTitle').textContent=v.name;$('vTarget').textContent=(v.linked?'':'(not linked) ')+(v.target||'-');$('vMsg').textContent=v.msg+(v.tx_note?'  | last call not sent: '+v.tx_note:'');
+ $('vWarn').textContent=(mode==6&&!m.m17_ok)?'The MMDVM hat firmware is too old for M17: it needs 1.6 or newer.':'';
+ DVR=v.recent;var r='';v.recent.forEach(function(x,i){r+='<button onclick="pickDv('+i+')">'+esc(x.label)+'</button>'});$('vRecent').innerHTML=r?'<span class="dim">recent:</span>'+r:''}
+function pickDv(i){if(DVR[i])cmd('dv_link',{v:DVR[i].code})}
+function fillDv(id){$('vSel').value=dvMode==6?id+' A':id}
+// Wi-Fi
+function wifi(){fetch('/api/wifi').then(function(r){return r.json()}).then(function(j){var h='';j.list.forEach(function(x){h+='<div onclick="$(\'wSsid\').value=this.getAttribute(\'data-s\')" data-s="'+esc(x.ssid).replace(/"/g,'&quot;')+'">'+esc(x.ssid)+'  <span class="dim">'+x.rssi+' dBm'+(x.open?'':' *')+(x.saved?'  saved':'')+'</span></div>'});$('wList').innerHTML=h||'<div class="dim">press SCAN</div>';$('wSaved').textContent='saved networks: '+(j.saved.join(', ')||'none')})}
+function wifiConnect(){var p={ssid:val('wSsid')};if(val('wPass').length)p.pass=val('wPass');cmd('wifi_connect',p)}
+var wsOk=false,logLines=[],logPart='';
+function logRender(){if($('logPause').checked)return;var q=$('logQuiet').checked,out=[];logLines.forEach(function(l){if(q&&(l.indexOf('[loop] longest gap')>=0||l.indexOf('[modem] cfg=')>=0))return;out.push(l)});var pre=$('logPre'),atEnd=pre.scrollTop+pre.clientHeight>=pre.scrollHeight-30;pre.textContent=out.join(String.fromCharCode(10));if(atEnd)pre.scrollTop=pre.scrollHeight}
+function addLog(t,reset){if(reset){logLines=[];logPart=''}var a=(logPart+t).split(String.fromCharCode(10));logPart=a.pop();a.forEach(function(l){logLines.push(l)});if(logLines.length>700)logLines=logLines.slice(-700);if(tab=='log')logRender()}
+function logClear(){logLines=[];logPart='';$('logPre').textContent=''}
+function wsConnect(){fetch('/api/ws_token').then(function(r){return r.json()}).then(function(j){var w=new WebSocket('ws://'+location.hostname+':81/');
+ w.onopen=function(){w.send('auth '+j.token)};
+ w.onmessage=function(e){var m=JSON.parse(e.data);if(m.log!==undefined){addLog(m.log,m.reset)}else{wsOk=true;S=m;render();$('cLive').textContent='live';$('cLive').className='chip on'}};
+ w.onclose=function(){wsOk=false;$('cLive').textContent='polling';$('cLive').className='chip';setTimeout(wsConnect,2500)};
+ w.onerror=function(){w.close()}}).catch(function(){setTimeout(wsConnect,4000)})}
+function changeLogin(){var u=val('lgUser'),p=val('lgPass');if(p!==val('lgPass2')){$('lgMsg').textContent='the two passwords differ';return}
+ var b=new URLSearchParams();b.set('user',u);b.set('pass',p);
+ fetch('/api/login',{method:'POST',body:b}).then(function(r){return r.json()}).then(function(j){$('lgMsg').textContent=j.msg;if(j.ok){$('lgPass').value='';$('lgPass2').value='';setTimeout(function(){location.reload()},1800)}}).catch(function(){$('lgMsg').textContent='no answer'})}
+function changeName(){var b=new URLSearchParams();b.set('name',val('nmDev'));
+ fetch('/api/name',{method:'POST',body:b}).then(function(r){return r.json()}).then(function(j){$('nmMsg').textContent=j.msg;if(j.ok){setTimeout(function(){location.href='http://'+val('nmDev').toLowerCase().replace(/[^a-z0-9]+/g,'-').replace(/^-|-$/g,'')+'.local/'},9000)}}).catch(function(){$('nmMsg').textContent='no answer'})}
+function changeEssid(){var b=new URLSearchParams();b.set('dmrid',val('dmrid'));b.set('essid',val('essid'));
+ fetch('/api/essid',{method:'POST',body:b}).then(function(r){return r.json()}).then(function(j){$('nmMsg').textContent=j.msg}).catch(function(){$('nmMsg').textContent='no answer'})}
+function otaUpload(){var f=$('otaFile').files[0];if(!f){toast('choose a firmware .bin first');return}
+ if(!confirm('Install '+f.name+' ('+Math.round(f.size/1024)+' KB) and restart the hotspot?'))return;
+ var x=new XMLHttpRequest(),fd=new FormData();fd.append('firmware',f,f.name);$('otaBar').style.display='block';$('otaMsg').textContent='uploading...';
+ x.upload.onprogress=function(e){if(e.lengthComputable)$('otaBar').value=Math.round(e.loaded*100/e.total)};
+ x.onload=function(){var j={};try{j=JSON.parse(x.responseText)}catch(e){}$('otaMsg').textContent=j.msg||('error '+x.status);if(j.ok)waitBack()};
+ x.onerror=function(){$('otaMsg').textContent='connection lost during the upload (it may still have installed: wait for the unit to come back)';waitBack()};
+ x.open('POST','/api/update');x.send(fd)}
+function modSend(f,check,done){var x=new XMLHttpRequest(),fd=new FormData();fd.append('firmware',f,f.name);
+ x.onload=function(){var j={};try{j=JSON.parse(x.responseText)}catch(e){}done(!!j.ok,j.msg||('error '+x.status))};
+ x.onerror=function(){done(false,check?'no answer':'connection lost: the write may still be running. Keep the power on, wait a minute, then check the modem version on the Radio tab.')};
+ x.open('POST','/api/modem'+(check?'?check=1':''));x.send(fd)}
+function modUpload(){var f=$('modFile').files[0],m=$('modMsg');if(!f){toast('choose a modem firmware .bin first');return}
+ if(f.size>65536){m.textContent='file rejected: larger than the modem\'s 64 KB';return}
+ $('modBtn').disabled=true;m.textContent='checking...';
+ function end(t){m.textContent=t;$('modBtn').disabled=false}
+ modSend(f,true,function(ok,t){if(!ok){end(t);return}
+  var now=(S&&S.modem&&S.modem.desc)||'unknown';
+  if(!confirm('ERASE the modem and write this firmware?\n\nNow: '+now+'\n\nNew: '+t+'\n\nKeep the power on. The hotspot stops for about half a minute.')){end('cancelled: nothing written');return}
+  m.textContent='writing the modem, about half a minute. Keep the power on...';
+  modSend(f,false,function(ok2,t2){end(t2)})})}
+function hostdb(){fetch('/api/hostdb').then(function(r){return r.json()}).then(function(j){var h='';
+ h+='<b>Status</b><span>'+esc(j.msg)+'</span>';
+ h+='<b>Last full update</b><span>'+(j.ok?new Date(j.ok*1000).toLocaleString():'never (built-in lists from April 2025)')+'</span>';
+ j.sets.forEach(function(x){h+='<b>'+x.l+'</b><span>'+x.n+' reflectors '+(x.d?'(downloaded)':'(built-in)')+'</span>'});
+ $('hdKv').innerHTML=h;$('hdBtn').disabled=j.busy;
+ $('hdNote').textContent='Source: '+j.src+'. Checked every week over the internet; a list that fails its checks is ignored and the old one stays.';
+ if(j.busy)setTimeout(function(){if(tab=='sys')hostdb()},2000);else if(window.hdWas){window.hdWas=0;poll()}
+ if(j.busy)window.hdWas=1}).catch(function(){})}
+function hostsUpdate(){cmd('hosts_update').then(function(){setTimeout(hostdb,800)})}
+function waitBack(){var n=0,t=setInterval(function(){n++;fetch('/api/state').then(function(r){return r.json()}).then(function(j){if(n>3){clearInterval(t);$('otaMsg').textContent='back online, version '+j.fw;setTimeout(function(){location.reload()},1200)}}).catch(function(){});if(n>60){clearInterval(t)}},2000)}
+function restoreSettings(){var f=$('rsFile').files[0];if(!f){toast('choose a backup .json first');return}
+ if(!confirm('Replace the saved settings with this backup and restart the hotspot?'))return;
+ var r=new FileReader();r.onload=function(){fetch('/api/restore',{method:'POST',headers:{'Content-Type':'application/json'},body:r.result}).then(function(x){return x.json()}).then(function(j){$('rsMsg').textContent=j.msg;if(j.ok)waitBack()}).catch(function(){$('rsMsg').textContent='no answer'})};r.readAsText(f)}
+function resetDefaults(){
+ if(!confirm('Reset to defaults and restart the hotspot?\n\nRESET:\n- mode (D-STAR), frequency and transmit power\n- frequency offsets and touch button text\n- screen brightness, dimming, night mode, call alert\n- presets (only "Home" remains) and all profiles\n- saved and recent reflectors (D-STAR, YSF/FCS, P25, NXDN, M17), no automatic re-linking\n- DMR talkgroup and recent talkgroups\n\nKEPT:\n- saved Wi-Fi networks and setup-network password\n- web login\n- device name and DMR ESSID\n- call history\n\nThis cannot be undone. A settings backup does not hold the DMR talkgroups or the button text.'))return;
+ var b=new URLSearchParams();b.set('c','factory_reset');b.set('v','yes');
+ fetch('/api/cmd',{method:'POST',body:b}).then(function(r){return r.json()}).then(function(j){$('dfMsg').textContent=j.msg;toast((j.ok?'':'Error: ')+j.msg);if(j.ok)waitBack()}).catch(function(){$('dfMsg').textContent='no answer'})}
+buildNav();poll();wsConnect();setInterval(function(){if(!wsOk)poll();if(tab=='wifi')wifi()},1200);setInterval(poll,15000);search('d','dQ','dRes');search('ysf','yQ','yRes');
+</script></body></html>
