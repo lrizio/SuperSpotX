@@ -1,7 +1,7 @@
 // SuperSpotX pin map and constants: Waveshare ESP32-S3-Touch-LCD-5 + MMDVM hat. See WIRING.md.
 #pragma once
 
-#define FW_VERSION      "0.1.18"          // SuperSpotX: shown on screen; bump on every change
+#define FW_VERSION      "0.1.19"          // SuperSpotX: shown on screen; bump on every change
 
 // Modem UART on the TF card slot (no SD card is used). 3.3 V logic, no level shifter.
 #ifdef BOARD_VIEWE50

@@ -28,6 +28,7 @@
 #include "../calllog.h"
 #include "../profiles.h"
 #include <esp_task_wdt.h>
+#include <lwip/sockets.h>
 #include "../ui/ui.h"
 #include "../hw/display.h"
 #include "webpage_gz.h"
@@ -39,7 +40,15 @@
 namespace webui {
 
 static WebServer server(80);
-static WebSocketsServer ws(81);
+// The library's own send waits many seconds on a page that has stopped receiving (a sleeping phone or laptop), which once stalled the main
+// loop until the watchdog restarted the unit. These two give the push code the socket itself, so it can send without that wait.
+class PushServer : public WebSocketsServer {
+ public:
+  using WebSocketsServer::WebSocketsServer;
+  int fdOf(uint8_t num) { return _clients[num].tcp ? _clients[num].tcp->fd() : -1; }
+  void drop(uint8_t num) { if (_clients[num].tcp) _clients[num].tcp->stop(); clientIsConnected(num); }   // no goodbye frame: that would wait too
+};
+static PushServer ws(81);
 static bool started = false, mdnsUp = false, ntpUp = false;
 static const char* HOSTNAME = "superspotx";
 static char wsToken[17] = "";
@@ -637,20 +646,45 @@ static void modDone() {
 }
 
 // ── WebSocket push (port 81) ──
+static const uint32_t WS_SEND_LIMIT_MS = 500;              // a page that cannot take a message in this time is dropped (it reconnects by itself)
+static bool sockSend(int fd, const uint8_t* d, size_t n, uint32_t start, int flags) {
+  while (n) {
+    const int r = send(fd, d, n, MSG_DONTWAIT | flags);
+    if (r > 0) { d += r; n -= r; continue; }
+    if (r < 0 && errno != EAGAIN && errno != EWOULDBLOCK) return false;
+    if (millis() - start >= WS_SEND_LIMIT_MS) return false;
+    delay(5);
+  }
+  return true;
+}
+static void wsSend(uint8_t num, const String& s) {            // one text frame (server frames are not masked)
+  const int fd = ws.fdOf(num);
+  const size_t n = s.length();
+  if (fd < 0 || n > 0xFFFF) return;
+  uint8_t h[4] = { 0x81, (uint8_t)n }; size_t hn = 2;
+  if (n > 125) { h[1] = 126; h[2] = n >> 8; h[3] = n & 0xFF; hn = 4; }
+  const uint32_t start = millis();
+  if (sockSend(fd, h, hn, start, MSG_MORE) && sockSend(fd, (const uint8_t*)s.c_str(), n, start, 0)) return;
+  const int err = (errno == EAGAIN || errno == EWOULDBLOCK) ? 0 : errno;
+  const String ip = ws.remoteIP(num).toString();
+  wsAuthed[num] = false;
+  ws.drop(num);
+  Serial.printf("[web] dropped a page that stopped receiving (%s, slot %u, %u bytes, %s %d)\n", ip.c_str(), num, (unsigned)n, err ? "socket error" : "waited ms", err ? err : (int)(millis() - start));
+}
 static void wsEvent(uint8_t num, WStype_t type, uint8_t* payload, size_t len) {
   if (num >= WEBSOCKETS_SERVER_CLIENT_MAX) return;
   if (type == WStype_DISCONNECTED || type == WStype_CONNECTED) wsAuthed[num] = false;
   else if (type == WStype_TEXT && len > 5 && !strncmp((const char*)payload, "auth ", 5)) {
     if (!strcmp((const char*)payload + 5, wsToken)) {
       wsAuthed[num] = true;
-      { String st = stateJson(); ws.sendTXT(num, st); }
+      { String st = stateJson(); wsSend(num, st); }
       char* buf = getScratch(); uint32_t next = 0; const uint32_t tot = logtee::total();
       const size_t n = logtee::copySince(tot > 2800 ? tot - 2800 : 0, buf, 3000, &next);       // the tail of the log, to fill the log tab
-      String o = "{\"log\":\""; o += escLog(buf, n); o += "\",\"reset\":true}"; ws.sendTXT(num, o);
+      String o = "{\"log\":\""; o += escLog(buf, n); o += "\",\"reset\":true}"; wsSend(num, o);
     } else ws.disconnect(num);
   }
 }
-static void wsBroadcast(String s) { for (int i = 0; i < WEBSOCKETS_SERVER_CLIENT_MAX; i++) if (wsAuthed[i] && ws.clientIsConnected(i)) ws.sendTXT(i, s); }
+static void wsBroadcast(String s) { for (int i = 0; i < WEBSOCKETS_SERVER_CLIENT_MAX; i++) if (wsAuthed[i] && ws.clientIsConnected(i)) wsSend(i, s); }
 static bool wsAny() { for (int i = 0; i < WEBSOCKETS_SERVER_CLIENT_MAX; i++) if (wsAuthed[i] && ws.clientIsConnected(i)) return true; return false; }
 
 static void handleLogin() {
