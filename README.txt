@@ -30,4 +30,4 @@ Power: the display board takes 7-35 V DC at its VIN terminal (author's statement
 
 Honest status: on the author's unit the modem answers and the screens/web page work; ON-AIR USE OF THIS BOARD HAS
 NOT BEEN CONFIRMED. You need an amateur radio licence to transmit. Never publish your secrets.h / dmr_secrets.h.
-Licence: no licence file yet; parts derive from GPL code (G4KLX MMDVM, MMDVM_HS). Ask the author before redistributing.
+Licence: GNU GPL version 2, see the LICENSE file. Parts derive from GPL code (G4KLX MMDVM, MMDVM_HS).
