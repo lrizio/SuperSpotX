@@ -8,6 +8,7 @@
 #include <esp_heap_caps.h>
 #include "../dstar/echo.h"
 #include "../modem/mmdvm.h"
+#include "../calib.h"
 #include "../net/wifi_mgr.h"
 #include "logtee.h"            // LAST include: from here on Serial is the logging tee (browser log viewer)
 
@@ -289,7 +290,7 @@ static void onNetFrame(const uint8_t* f120, uint8_t nb, const char* src, uint32_
   ensureRing(); if (!ring) return;
   const bool end = nb & 1; const int n = nb >> 1;
   if (tx == Tx::IDLE) {
-    if (end || now - doneMs < 700) return;
+    if (end || now - doneMs < 700 || calib::active()) return;          // no transmitting while calibrating
     memset(&call, 0, sizeof call);
     if (src) { memcpy(call.src, src, 10); call.src[10] = 0; for (int i = 9; i >= 0 && call.src[i] == ' '; i--) call.src[i] = 0; } else strlcpy(call.src, protoName(), sizeof call.src);
     call.startMs = call.lastMs = now; rCount = 0; rHead = 0; netEnded = false; netN = -1; hdrMs = now; lastNetMs = now;

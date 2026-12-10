@@ -7,6 +7,7 @@
 #include "../dstar/dextra.h"
 #include "../ysf/ysf_net.h"
 #include "../dv/dv_link.h"
+#include "../calib.h"
 #include "config.h"
 #include "logtee.h"            // LAST include: from here on Serial is the logging tee (browser log viewer)
 
@@ -390,6 +391,7 @@ static void handle(const uint8_t* f, int len) {
       if (st.cfg == CfgState::WAIT_FREQ || st.cfg == CfgState::WAIT_CFG) st.cfg = CfgState::FAILED;
       break;
     case CMD_DSTAR_HEADER:
+      if (calib::active()) break;                                       // offset calibration: nothing is recorded or forwarded
       if (pn >= 41) {
         st.dstarHdr++; st.activityMs = millis(); st.activityMode = MODE_DSTAR;
         dstarInCall = true;
@@ -408,6 +410,7 @@ static void handle(const uint8_t* f, int len) {
       }
       break;
     case CMD_DSTAR_DATA:
+      if (calib::active()) { if (pn >= 12) calib::dstarFrame(pl); break; }
       if (dstarInCall) { st.dstarData++; st.activityMs = millis(); st.activityMode = MODE_DSTAR; }   // frames with no header before them are noise, not voice
       if (pn >= 12) { echo::onData(pl); dextra::onRfData(pl); }
       if (pn >= 14) noteRssi(pl + 12);
@@ -432,6 +435,7 @@ static void handle(const uint8_t* f, int len) {
       if (cmd == CMD_DMR_DATA2) st.dmrSlot2++;
       dmrCapture(pl, pn);
       if (pn >= 36) noteRssi(pl + 34);
+      if (calib::active()) { if (cmd == CMD_DMR_DATA2 && pn >= 34) calib::dmrFrame(pl); break; }     // offset calibration: only counted
       if (cmd == CMD_DMR_DATA2 && pn >= 34) {
         static uint32_t lastDmrMs = 0, txFrames = 0; static bool haveLc = false;
         uint32_t nowMs = millis();
@@ -460,7 +464,10 @@ static void handle(const uint8_t* f, int len) {
       if (st.ysfData <= 3) { char hx[80]; int o = 0; for (int i = 0; i < 16 && i < pn; i++) o += snprintf(hx + o, sizeof hx - o, "%02X ", pl[i]); Serial.printf("[ysf] frame %lu len %d first bytes: %s\n", (unsigned long)st.ysfData, pn, hx); }
       // the modem sends a 1-byte tag, then the 120-byte frame (sync, FICH, payload), then 2 extra bytes
       if (pn >= 123) noteRssi(pl + pn - 2);
-      if (pn >= 120) { const int k = (pn >= 121) ? 1 : 0; sweepFrame(pl + k); ysfnet::onRfFrame(pl + k); }
+      if (pn >= 120) {
+        const int k = (pn >= 121) ? 1 : 0; sweepFrame(pl + k);
+        if (calib::active()) calib::ysfFrame(pl + k); else ysfnet::onRfFrame(pl + k);     // offset calibration: only counted
+      }
       if (st.ysfData == 1 || (st.ysfData % 50) == 0) Serial.printf("[ysf] RX frames=%lu sync=%lu len=%d\n", (unsigned long)st.ysfData, (unsigned long)st.ysfSync, pn);
       break;
     case CMD_YSF_LOST:

@@ -25,6 +25,7 @@ void toText(const Rec& r, char* out, size_t n);        // the destination as it 
 void begin();                                          // find / prepare the storage (first use erases it)
 void add(const mmdvm::Heard& h, uint32_t epoch);       // append one finished call
 int  count();                                          // entries stored
+uint32_t revision();                                   // changes whenever an entry is added or the log is cleared
 void each(int limit, void (*fn)(const Rec&, void*), void* ctx);   // newest first
 void clear();
 

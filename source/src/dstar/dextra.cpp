@@ -7,6 +7,7 @@
 #include "../hostdb.h"
 #include "echo.h"
 #include "../modem/mmdvm.h"
+#include "../calib.h"
 #include "../net/wifi_mgr.h"
 #include "logtee.h"            // LAST include: from here on Serial is the logging tee (browser log viewer)
 
@@ -344,7 +345,7 @@ static const char* txBlock() {
 }
 
 static void onNetHeader(const uint8_t* h41, uint16_t stream, uint32_t now) {
-  if (tx != Tx::IDLE) return;                                     // reflectors repeat the header; one call at a time
+  if (tx != Tx::IDLE || calib::active()) return;                  // reflectors repeat the header; one call at a time. Nothing while calibrating
   if (stream == doneStream && now - doneMs < 4000) return;        // late frames of a call that is already over
   if (rfStream && stream == rfStream) return;                     // our own stream echoed back
   memset(&call, 0, sizeof call);
