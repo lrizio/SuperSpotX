@@ -309,10 +309,10 @@ static void handleStatus() {
 static bool resetToDefaults() {
   dextra::unlink(); ysfnet::unlink(); dv::unlinkAll(); dmrnet::enable(false);      // say goodbye to a linked reflector first
   Preferences p; bool good = true;
-  static const char* const WHOLE[] = { "screen", "presets", "profiles", "dextra", "ysfnet", "dmr" };
+  static const char* const WHOLE[] = { "screen", "presets", "profiles", "dextra", "ysfnet", "dmr", "uilock" };
   for (const char* ns : WHOLE) { if (p.begin(ns, false)) { good = p.clear() && good; p.end(); } else good = false; }
   for (int s = dv::SEL_P25; s <= dv::SEL_M17; s++) { char ns[8]; snprintf(ns, sizeof ns, "dv%d", s); if (p.begin(ns, false)) { good = p.clear() && good; p.end(); } else good = false; }
-  static const char* const RADIO[] = { "mode", "freq", "pwr", "rxoff", "rxoffo", "btndark" };      // "boots" stays
+  static const char* const RADIO[] = { "mode", "freq", "pwr", "rxoff", "rxoffo", "rxoffn", "rxoffd", "rxoffp", "rxoffm", "btndark" };      // "boots" stays
   if (p.begin("hotspot", false)) { for (const char* k : RADIO) if (p.isKey(k)) good = p.remove(k) && good; p.end(); } else good = false;
   return good;
 }
@@ -496,7 +496,7 @@ static void handleBackup() {
   Preferences p;
   p.begin("hotspot", true);
   JsonObject h = d["hotspot"].to<JsonObject>();
-  h["pwr"] = p.getUChar("pwr", RF_POWER_PCT); h["mode"] = p.getUChar("mode", 1); h["freq"] = p.getUInt("freq", RF_RX_HZ); h["rxoff"] = p.getInt("rxoff", -475); h["rxoffo"] = p.getInt("rxoffo", 0);
+  h["pwr"] = p.getUChar("pwr", RF_POWER_PCT); h["mode"] = p.getUChar("mode", 1); h["freq"] = p.getUInt("freq", RF_RX_HZ); h["rxoff"] = p.getInt("rxoff", -475); h["rxoffo"] = p.getInt("rxoffo", 0); h["rxoffn"] = p.getInt("rxoffn", 175); h["rxoffd"] = p.getInt("rxoffd", p.getInt("rxoffo", 0)); h["rxoffp"] = p.getInt("rxoffp", p.getInt("rxoffo", 0)); h["rxoffm"] = p.getInt("rxoffm", p.getInt("rxoffo", 0));
   p.end();
   { JsonObject sc = d["screen"].to<JsonObject>(); sc["day"] = screen::day(); sc["dim"] = screen::dim(); sc["night"] = screen::night(); sc["idle"] = screen::idleS(); sc["night_on"] = screen::nightOn(); sc["alert"] = screen::alertOn(); }
   { JsonArray pf = d["profiles"].to<JsonArray>(); for (int i = 0; i < profiles::count(); i++) { const profiles::Profile& p = profiles::get(i); JsonObject po = pf.add<JsonObject>(); po["name"] = p.name; po["mode"] = p.mode; po["hz"] = p.hz; po["pwr"] = p.pwr; po["link"] = p.link; po["ssid"] = p.ssid; } }
@@ -544,6 +544,10 @@ static void handleRestore() {
   if (!h["freq"].isNull()) p.putUInt("freq", h["freq"].as<uint32_t>());
   if (!h["rxoff"].isNull()) p.putInt("rxoff", h["rxoff"].as<int>());
   if (!h["rxoffo"].isNull()) p.putInt("rxoffo", h["rxoffo"].as<int>());
+  if (!h["rxoffn"].isNull()) p.putInt("rxoffn", h["rxoffn"].as<int>());
+  if (!h["rxoffd"].isNull()) p.putInt("rxoffd", h["rxoffd"].as<int>());
+  if (!h["rxoffp"].isNull()) p.putInt("rxoffp", h["rxoffp"].as<int>());
+  if (!h["rxoffm"].isNull()) p.putInt("rxoffm", h["rxoffm"].as<int>());
   p.end();
   if (d["screen"].is<JsonObject>()) { JsonObjectConst sc = d["screen"]; screen::setDay(sc["day"] | 100); screen::setDim(sc["dim"] | 20); screen::setNight(sc["night"] | 5); screen::setIdleS(sc["idle"] | 0); screen::setNightOn(sc["night_on"] | false); screen::setAlertOn(sc["alert"] | true); }
   if (d["profiles"].is<JsonArray>()) { for (JsonObjectConst po : d["profiles"].as<JsonArrayConst>()) { profiles::Profile p; memset(&p, 0, sizeof p); strlcpy(p.name, po["name"] | "", sizeof p.name); p.mode = po["mode"] | 1; p.hz = po["hz"] | 434800000UL; p.pwr = po["pwr"] | 50; strlcpy(p.link, po["link"] | "", sizeof p.link); strlcpy(p.ssid, po["ssid"] | "", sizeof p.ssid); profiles::save(p); } }

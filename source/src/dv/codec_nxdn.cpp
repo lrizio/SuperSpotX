@@ -4,6 +4,7 @@
 // RAN: any RAN is accepted from the radio, and transmissions use the last one heard (1 until then). Calls to the reflector
 // are sent with the linked talkgroup as destination, whatever group the radio is set to.
 #include "dv_link.h"
+#include "../calib.h"
 #include "../vendor/Defines.h"
 #include "../vendor/NXDNDefines.h"
 #include "../vendor/NXDNLICH.h"
@@ -48,6 +49,7 @@ protected:
     memcpy(buf, d, sizeof buf);
     uint8_t* f = buf + 2;
     scramble(f);
+    if (calib::active()) { CNXDNSACCH s; calib::frame(s.decode(f)); return; }     // offset calibration: only counted
     CNXDNLICH lich;
     if (lich.decode(f)) lastLich = lich;
     if (lastLich.getDirection() == NXDN_LICH_DIRECTION_OUTBOUND) return;

@@ -61,6 +61,10 @@ static char defOpts[160] = "";
 static void applyOptions() {
   if (selTg) snprintf(tOpts, sizeof tOpts, "TS2_1=%lu", (unsigned long)selTg); else strlcpy(tOpts, defOpts, sizeof tOpts);
 }
+static bool univ = false;
+bool universal() { return univ; }
+void setUniversal(bool on) { univ = on; tgPrefs.putBool("univ", on); Serial.printf("[dmrnet] universal channel: %s\n", on ? "on" : "off"); }
+uint32_t txDst(uint32_t dst, bool group) { return (univ && group && selTg) ? selTg : dst; }
 uint32_t talkgroup() { return selTg; }
 int recentCount() { return nRecent; }
 uint32_t recentTg(int i) { return (i >= 0 && i < nRecent) ? recents[i] : 0; }
@@ -86,6 +90,7 @@ bool setTalkgroup(uint32_t tg) {
 void begin() {
   tgPrefs.begin("dmr", false);
   selTg = tgPrefs.getUInt("tg", 0);
+  univ = tgPrefs.getBool("univ", false);
   nRecent = tgPrefs.getBytes("rec", recents, sizeof recents) / sizeof recents[0];
 #ifdef HAVE_DMR_SECRETS
   setTarget(DMRNET_HOST, DMRNET_PORT, (devname::dmrId() ? devname::dmrId() : (uint32_t)(DMRNET_ID / 100)) * 100 + (uint32_t)devname::essid(), DMRNET_PASSWORD, DMRNET_OPTIONS, DMRNET_NAME);

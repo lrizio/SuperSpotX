@@ -15,6 +15,10 @@
 #include "../hostdb.h"
 #include "../profiles.h"
 #include "../app.h"
+#include "../calib.h"
+#include "../calllog.h"
+#include <time.h>
+#include <Preferences.h>
 #include "../common_refs.h"
 #include "glass.h"
 #include "../ysf/ysf_net.h"
@@ -97,7 +101,12 @@ static lv_obj_t *lblTitle, *lblWifi, *chipTx;
 static lv_obj_t *hBig, *hSub, *hModem, *hCount, *hEcho, *btnMode, *btnArm, *hHd[4];
 static Col modeCol = C_BLUE, armCol = C_BLUE, chipCol = C_BLUE, netCol = C_BLUE;
 static lv_obj_t* btnNet;
-static lv_obj_t *heardAge[5], *heardCall[5], *heardInfo[5], *heardNone;
+static lv_obj_t *lockLayer, *holdProg;                                             // screen lock layer and the hold-progress line
+static const int HD_N = 50;                                                         // HEARD: calls listed (the browser has the full history)
+static lv_obj_t *hdBox, *hdRow[HD_N], *hdAge[HD_N], *hdCall[HD_N], *hdInfo[HD_N], *hdNone;
+static int hdMade = 0;                                                              // rows created so far
+static int8_t hdLinkMode[HD_N];                                                     // what a tap on a row links (0 = nothing)
+static char hdLinkVia[HD_N][24];
 static lv_obj_t *rVer, *rStat, *rCfg, *rFreq, *rBoot, *rHd[3];
 static char bootText[96] = "";
 void setBootInfo(const char* reason, uint32_t boots) {
@@ -119,7 +128,7 @@ static lv_obj_t *lStatus, *lTarget, *lList, *btnRefLink, *btnRefMod, *btnRefProt
 static char rowRef[8][48];
 static int  nRef = 0;
 static char refSig[160] = "";
-static Col  refCol = C_GREEN;
+static Col  refCol = C_GREEN, modCol = C_PURPLE;
 static int curPage = 0;
 
 // Wi-Fi list cache (the callbacks must not touch wifimgr, which belongs to the main task)
@@ -217,6 +226,7 @@ void showPage(int i) {
     lv_obj_invalidate(navBtn[k]);                                // a glass button has no style that changes with the state
   }
   if (i == 3) post(Cmd::WIFI_SCAN);                              // opening the WiFi page refreshes the list
+  if (lockLayer) lv_obj_move_foreground(lockLayer);              // a page opened by command while locked stays locked
 }
 int currentPage() { return curPage; }
 
@@ -233,7 +243,7 @@ static void cbScan(lv_event_t*)     { post(Cmd::WIFI_SCAN); }
 static void cbAp(lv_event_t*)       { post(Cmd::WIFI_AP); }
 static void cbQr(lv_event_t*)       { qrSig[0] = 0; lv_obj_remove_flag(qrPanel, LV_OBJ_FLAG_HIDDEN); }
 static void cbQrClose(lv_event_t*)  { lv_obj_add_flag(qrPanel, LV_OBJ_FLAG_HIDDEN); }
-static void cbHeardRow(lv_event_t* e) { char a[8]; snprintf(a, sizeof a, "%d", (int)(intptr_t)lv_event_get_user_data(e)); post(Cmd::HEARD_LINK, a); }
+static void cbHeardRow(lv_event_t* e) { const int i = (int)(intptr_t)lv_event_get_user_data(e); if (!hdLinkMode[i]) return; char a[40]; snprintf(a, sizeof a, "%d %s", hdLinkMode[i], hdLinkVia[i]); post(Cmd::HEARD_LINK, a); }
 // profiles panel (PROFILES button on the HOME page)
 static void cbPfOpen(lv_event_t*)   { pfSig[0] = 0; lv_obj_remove_flag(pfPanel, LV_OBJ_FLAG_HIDDEN); }
 static void cbPfClose(lv_event_t*)  { lv_obj_add_flag(pfPanel, LV_OBJ_FLAG_HIDDEN); }
@@ -333,6 +343,7 @@ static void cbFreq(lv_event_t*) {                                // RADIO page: 
 }
 static void cbRefModule(lv_event_t*) {
   const mmdvm::RfConfig& c = mmdvm::config();
+  if (c.dmr) { dmrnet::setUniversal(!dmrnet::universal()); return; }                  // DMR: this button is the universal channel switch
   if (c.m17 || (c.ysf && !c.dstar && !c.dmr)) { post(Cmd::REF_MODULE); return; }      // YSF: the button still steps through the rooms
   kbMode = 5;                                                              // D-STAR: type the module letter
   lv_label_set_text(kbTitle, "Module letter (A-Z)");
@@ -368,6 +379,50 @@ static bool openPopup(const char* title) {
   lv_label_set_text(mkLabel(popup, FONT(16), COL_CYAN, X(8), Y(6), X(464)), title);
   mkBtn(popup, "CLOSE", X(166), Y(224), X(148), Y(42), cbPopupClose, 0, C_RED);
   return true;
+}
+// CALIBRATE (button on the RADIO page): find the receive offset with the radio transmitting (calib.cpp does the work)
+static lv_obj_t *calMsg, *calBig, *calBar, *calInfo, *calGoBtn;
+static void cbCalGo(lv_event_t*) { if (calib::state() == calib::State::DONE) calib::requestSave(); else if (!calib::active()) calib::requestStart(); }
+static void cbCalGone(lv_event_t*) { calib::requestCancel(); calMsg = calBig = calBar = calInfo = calGoBtn = nullptr; }   // closing drops an unsaved result
+static void cbCalOpen(lv_event_t*) {
+  if (!openPopup("CALIBRATE")) return;
+  lv_obj_add_event_cb(popup, cbCalGone, LV_EVENT_DELETE, nullptr);
+  calMsg = mkLabel(popup, FONT(20), COL_TXT, X(10), Y(34), X(460));
+  lv_label_set_long_mode(calMsg, LV_LABEL_LONG_WRAP);
+  calBig = mkLabel(popup, FONT(28), COL_YEL, X(10), Y(104), X(460));
+  lv_obj_t* track = mkWell(popup, X(10), Y(150), X(460), Y(16));
+  calBar = lv_obj_create(track); lv_obj_remove_style_all(calBar);
+  lv_obj_set_pos(calBar, 0, 0); lv_obj_set_size(calBar, 0, Y(16));
+  lv_obj_set_style_bg_color(calBar, COL_CYAN, 0); lv_obj_set_style_bg_opa(calBar, LV_OPA_COVER, 0);
+  calInfo = mkLabel(popup, FONT(16), COL_CYAN, X(10), Y(178), X(460));
+  calGoBtn = mkBtn(popup, "START", X(10), Y(224), X(148), Y(42), cbCalGo, 0, C_GREEN);
+}
+static void updateCal() {
+  if (!calMsg) return;
+  const calib::State cs = calib::state();
+  const mmdvm::RfConfig& c = mmdvm::config();
+  char b[80];
+  const char* go = "START";
+  if (!calib::supported()) {
+    setText(calMsg, "Select a mode first."); setText(calBig, ""); setText(calInfo, "");
+  } else if (calib::active()) {
+    setText(calMsg, "Hold the PTT on your radio. If it times out, press it again at once.");
+    snprintf(b, sizeof b, "%+ld Hz", calib::offsetNow()); setText(calBig, b);
+    snprintf(b, sizeof b, "%s pass   good frames %d of %d", cs == calib::State::COARSE ? "first" : "second", calib::stepGood(), calib::stepAll()); setText(calInfo, b);
+    go = "...";
+  } else if (cs == calib::State::DONE) {
+    setText(calMsg, "Done, you can release the PTT. SAVE keeps this offset.");
+    snprintf(b, sizeof b, "%+ld Hz", calib::result()); setText(calBig, b);
+    snprintf(b, sizeof b, "it was %+ld Hz", calib::previous()); setText(calInfo, b);
+    go = "SAVE";
+  } else if (cs == calib::State::FAILED) {
+    setText(calMsg, calib::failure()); setText(calBig, ""); setText(calInfo, "the offset was not changed");
+  } else {
+    setText(calMsg, "Finds the best receive offset. Press and hold the PTT, then START. It takes one to two minutes.");
+    snprintf(b, sizeof b, "%+ld Hz", (long)c.rxOffsetHz); setText(calBig, b); setText(calInfo, "offset in use now");
+  }
+  btnText(calGoBtn, go);
+  lv_obj_set_width(calBar, X(460) * calib::progress() / 100);
 }
 static void cbMdPick(lv_event_t* e) {
   char a[4]; snprintf(a, sizeof a, "%d", (int)(intptr_t)lv_event_get_user_data(e)); post(Cmd::MODE_SET, a);
@@ -445,6 +500,52 @@ static void styleKeyboard(lv_obj_t* kb) {
 }
 
 // ── build ──
+// Screen lock: a long press anywhere on the home page locks the screen, another long press anywhere unlocks it. While locked a see-through
+// layer above everything swallows all touches; the home page stays live underneath. Saved: a restart comes back locked.
+static const uint32_t LOCK_HOLD_MS = 1500;
+static uint32_t holdStartMs = 0;
+static bool holdDone = false;
+static void cbHold(lv_event_t* e);
+static void saveLock(bool on) { Preferences p; if (p.begin("uilock", false)) { if (p.getBool("on", false) != on) p.putBool("on", on); p.end(); } }
+static bool savedLock() { Preferences p; bool on = false; if (p.begin("uilock", false)) { on = p.getBool("on", false); p.end(); } return on; }
+static void setLocked(bool on) {
+  if (on == (lockLayer != nullptr)) return;
+  saveLock(on);
+  if (!on) { lv_obj_delete_async(lockLayer); lockLayer = nullptr; Serial.println("[ui] screen unlocked"); return; }
+  lockLayer = lv_obj_create(lv_screen_active());          // on the screen itself, so screenshots show it
+  lv_obj_remove_style_all(lockLayer);
+  lv_obj_set_pos(lockLayer, 0, 0); lv_obj_set_size(lockLayer, LCD_W, LCD_H);
+  lv_obj_add_flag(lockLayer, LV_OBJ_FLAG_CLICKABLE); lv_obj_remove_flag(lockLayer, LV_OBJ_FLAG_SCROLLABLE);
+  lv_obj_add_event_cb(lockLayer, cbHold, LV_EVENT_ALL, nullptr);
+  const int top = Y(PAGE_Y + 144);                          // in place of the home buttons and the page bar: says that the screen is locked
+  lv_obj_t* bar = mkWell(lockLayer, 0, top, LCD_W, LCD_H - top);
+  lv_obj_set_style_bg_color(bar, lv_color_hex(0x0A1428), 0); lv_obj_set_style_bg_opa(bar, LV_OPA_COVER, 0);
+  lv_obj_remove_flag(bar, LV_OBJ_FLAG_CLICKABLE);
+  lv_obj_t* t = mkLabel(bar, FONT(28), COL_WARN, 0, Y(14), LCD_W - 4); lv_obj_set_style_text_align(t, LV_TEXT_ALIGN_CENTER, 0); lv_label_set_text(t, "SCREEN LOCKED");
+  t = mkLabel(bar, FONT(16), COL_DIM, 0, Y(48), LCD_W - 4); lv_obj_set_style_text_align(t, LV_TEXT_ALIGN_CENTER, 0); lv_label_set_text(t, "long press to unlock");
+  Serial.println("[ui] screen locked");
+}
+static void cbHold(lv_event_t* e) {
+  const lv_event_code_t code = lv_event_get_code(e);
+  if (code == LV_EVENT_PRESSED) { holdStartMs = millis(); holdDone = false; }
+  else if (code == LV_EVENT_PRESSING && !holdDone) {
+    const uint32_t held = millis() - holdStartMs;
+    if (held >= LOCK_HOLD_MS) {
+      holdDone = true;
+      lv_indev_wait_release(lv_indev_active());          // lifting the finger must not also count as a tap
+      lv_obj_add_flag(holdProg, LV_OBJ_FLAG_HIDDEN);
+      setLocked(!lockLayer);
+    } else if (held > 350) {                             // not for an ordinary tap: a line grows along the bottom while held
+      lv_obj_remove_flag(holdProg, LV_OBJ_FLAG_HIDDEN); lv_obj_move_foreground(holdProg);
+      lv_obj_set_width(holdProg, LCD_W * held / LOCK_HOLD_MS);
+    }
+  } else if (code == LV_EVENT_RELEASED || code == LV_EVENT_PRESS_LOST) lv_obj_add_flag(holdProg, LV_OBJ_FLAG_HIDDEN);
+}
+static void holdWatch(lv_obj_t* o) {                         // every touchable part of the home page
+  if (lv_obj_has_flag(o, LV_OBJ_FLAG_CLICKABLE)) lv_obj_add_event_cb(o, cbHold, LV_EVENT_ALL, nullptr);
+  for (uint32_t i = 0; i < lv_obj_get_child_count(o); i++) holdWatch(lv_obj_get_child(o, i));
+}
+
 void init() {
   cmdQ = xQueueCreate(8, sizeof(Command));
   displayLock();
@@ -483,22 +584,24 @@ void init() {
   btnMode = mkBtn(p, "MODE", X(8), Y(146), X(148), Y(46), cbMode, 0);
   btnArm  = mkBtn(p, "ARM TX", X(166), Y(146), X(148), Y(46), cbArm, 0);
   mkBtn(p, "PROFILES", X(324), Y(146), X(148), Y(46), cbPfOpen, 0, C_PURPLE);
+  if (!holdProg) {
+    holdProg = lv_obj_create(lv_layer_top());
+    lv_obj_remove_style_all(holdProg);
+    lv_obj_set_pos(holdProg, 0, LCD_H - 8); lv_obj_set_size(holdProg, 0, 8);
+    lv_obj_set_style_bg_color(holdProg, COL_CYAN, 0); lv_obj_set_style_bg_opa(holdProg, LV_OPA_COVER, 0);
+    lv_obj_remove_flag(holdProg, LV_OBJ_FLAG_CLICKABLE);
+    lv_obj_add_flag(holdProg, LV_OBJ_FLAG_HIDDEN);
+  }
+  holdWatch(p);
 
   p = mkPage(1);                                                                 // HEARD
-  well = mkWell(p, X(6), Y(2), X(468), Y(192));
-  for (int i = 0; i < 5; i++) {                                                  // a tap on a reflector call links that reflector
-    lv_obj_t* r = lv_obj_create(well); lv_obj_remove_style_all(r);
-    lv_obj_set_pos(r, 0, Y(4 + i * 36)); lv_obj_set_size(r, X(456), Y(36)); lv_obj_add_flag(r, LV_OBJ_FLAG_CLICKABLE);
-    lv_obj_add_event_cb(r, cbHeardRow, LV_EVENT_CLICKED, (void*)(intptr_t)i);
-  }
-  for (int i = 0; i < 5; i++) {
-    heardAge[i]  = mkLabel(well, FONT(14), COL_HEAD, X(8), Y(12 + i * 36), X(70));
-    heardCall[i] = mkLabel(well, FONT(20), COL_YEL, X(82), Y(8 + i * 36), X(160));
-    heardInfo[i] = mkLabel(well, FONT(16), COL_VAL, X(246), Y(4 + i * 36), X(216));       // two lines
-    lv_label_set_long_mode(heardCall[i], LV_LABEL_LONG_CLIP); lv_label_set_long_mode(heardInfo[i], LV_LABEL_LONG_CLIP);
-  }
-  heardNone = mkLabel(well, FONT(20), COL_DIM, X(82), Y(8), X(380));   // its own full-width label: the callsign column is too narrow for it
-
+  hdBox = mkWell(p, X(6), Y(2), X(468), Y(192));                                 // scrolls up and down with a finger; rows are made as the list grows
+  lv_obj_add_flag(hdBox, LV_OBJ_FLAG_SCROLLABLE); lv_obj_set_scroll_dir(hdBox, LV_DIR_VER);
+  lv_obj_set_style_width(hdBox, 8, LV_PART_SCROLLBAR);                           // a bright scroll bar, so it is clear there is more
+  lv_obj_set_style_bg_color(hdBox, COL_CYAN, LV_PART_SCROLLBAR); lv_obj_set_style_bg_opa(hdBox, LV_OPA_COVER, LV_PART_SCROLLBAR);
+  lv_obj_set_style_radius(hdBox, 4, LV_PART_SCROLLBAR); lv_obj_set_style_pad_right(hdBox, 3, LV_PART_SCROLLBAR);
+  hdMade = 0;
+  hdNone = mkLabel(hdBox, FONT(20), COL_DIM, X(82), Y(8), X(380));              // its own full-width label
   p = mkPage(2);                                                                 // RADIO
   well = mkWell(p, X(6), Y(2), X(468), Y(138));
   rFreq = mkLabel(well, FONT(20), COL_YEL, X(8), Y(4), X(450));
@@ -509,10 +612,11 @@ void init() {
   rHd[2] = mkHead(well, "BOOT", X(8), Y(119));  rBoot = mkLabel(well, FONT(14), COL_DIM, X(76), Y(119), X(388));
   lv_label_set_long_mode(rStat, LV_LABEL_LONG_CLIP); lv_label_set_long_mode(rCfg, LV_LABEL_LONG_CLIP); lv_label_set_long_mode(rBoot, LV_LABEL_LONG_CLIP);
   lv_label_set_text(rBoot, bootText);
-  mkBtn(p, "CONFIG", X(8), Y(146), X(112), Y(46), cbCfg, 0);
-  mkBtn(p, "RESET", X(128), Y(146), X(112), Y(46), cbReset, 0);
-  mkBtn(p, "REPLAY", X(248), Y(146), X(112), Y(46), cbReplay, 0);
-  btnNet = mkBtn(p, "NET: OFF", X(368), Y(146), X(104), Y(46), cbNet, 0);
+  mkBtn(p, "CONFIG", X(6), Y(146), X(88), Y(46), cbCfg, 0, C_BLUE, FONT(14));
+  mkBtn(p, "RESET", X(101), Y(146), X(88), Y(46), cbReset, 0, C_BLUE, FONT(14));
+  mkBtn(p, "REPLAY", X(196), Y(146), X(88), Y(46), cbReplay, 0, C_BLUE, FONT(14));
+  btnNet = mkBtn(p, "NET: OFF", X(291), Y(146), X(88), Y(46), cbNet, 0, C_BLUE, FONT(14));
+  mkBtn(p, "CALIBRATE", X(386), Y(146), X(88), Y(46), cbCalOpen, 0, C_ORANGE, FONT(14));
 
   p = mkPage(3);                                                                 // WIFI
   wStatus = mkLabel(p, FONT(16), COL_CYAN, X(8), Y(2), X(464));
@@ -656,6 +760,7 @@ void init() {
 
   showPage(0);
   displayUnlock();
+  if (savedLock()) setLocked(true);                  // locked before the restart
 }
 
 // ── dynamic content ──
@@ -676,7 +781,77 @@ static bool ysfMode() { const mmdvm::RfConfig& c = mmdvm::config(); return c.ysf
 static dv::Link* dvl() { const mmdvm::RfConfig& c = mmdvm::config(); return c.p25 ? &dv::p25() : c.nxdn ? &dv::nxdn() : c.m17 ? &dv::m17() : nullptr; }
 static const char* modeName(const mmdvm::RfConfig& c) { return c.p25 ? "P25" : c.nxdn ? "NXDN" : c.m17 ? "M17" : c.dmr ? "DMR" : (c.dstar && c.ysf) ? "D-STAR + YSF" : c.ysf ? "YSF" : "D-STAR"; }
 
+// HEARD: the calls since this start (live, from the modem), then older ones from the history kept in flash.
+static calllog::Rec* hdHist = nullptr;
+static int hdHistN = 0;
+static void heardLoadHistory() {
+  if (!hdHist) hdHist = (calllog::Rec*)ps_malloc(sizeof(calllog::Rec) * (HD_N + mmdvm::HEARD_N));
+  hdHistN = 0;
+  if (hdHist) calllog::each(HD_N + mmdvm::HEARD_N, [](const calllog::Rec& r, void*) { hdHist[hdHistN++] = r; }, nullptr);
+}
+static void heardMakeRow(int i) {
+  lv_obj_t* r = lv_obj_create(hdBox); lv_obj_remove_style_all(r);
+  lv_obj_set_pos(r, 0, Y(4 + i * 36)); lv_obj_set_size(r, X(450), Y(36)); lv_obj_add_flag(r, LV_OBJ_FLAG_CLICKABLE); lv_obj_remove_flag(r, LV_OBJ_FLAG_SCROLLABLE);
+  lv_obj_add_event_cb(r, cbHeardRow, LV_EVENT_CLICKED, (void*)(intptr_t)i);
+  hdRow[i]  = r;
+  hdAge[i]  = mkLabel(r, FONT(14), COL_HEAD, X(8), Y(8), X(70));
+  hdCall[i] = mkLabel(r, FONT(20), COL_YEL, X(82), Y(4), X(160));
+  hdInfo[i] = mkLabel(r, FONT(16), COL_VAL, X(246), Y(0), X(200));                 // two lines
+  lv_label_set_long_mode(hdCall[i], LV_LABEL_LONG_CLIP); lv_label_set_long_mode(hdInfo[i], LV_LABEL_LONG_CLIP); lv_label_set_long_mode(hdAge[i], LV_LABEL_LONG_CLIP);
+}
+static void heardShow(int i, uint8_t mode, const char* src, bool rf, long age, const char* call, const char* sfx, const char* to, const char* via, const char* rpt, unsigned frames, int dbm) {
+  char b[96];
+  if (i >= hdMade) { heardMakeRow(i); hdMade = i + 1; }
+  lv_obj_remove_flag(hdRow[i], LV_OBJ_FLAG_HIDDEN);
+  if (age < 0) snprintf(b, sizeof b, "%s earlier", src);             // s, m, h, d
+  else if (age < 100) snprintf(b, sizeof b, "%s %lds", src, age); else if (age < 6000) snprintf(b, sizeof b, "%s %ldm", src, age / 60);
+  else if (age < 360000L) snprintf(b, sizeof b, "%s %ldh", src, age / 3600); else snprintf(b, sizeof b, "%s %ldd", src, age / 86400);
+  setText(hdAge[i], b);
+  lv_obj_set_style_text_color(hdAge[i], rf ? COL_HEAD : COL_CYAN, 0);
+  snprintf(b, sizeof b, "%s%s%s", call, sfx[0] ? "/" : "", sfx); setText(hdCall[i], b);
+  {                                                                  // a long callsign with suffix: the smaller font instead of cutting it off
+    lv_point_t sz; lv_text_get_size(&sz, b, FONT(20), 0, 0, LV_COORD_MAX, LV_TEXT_FLAG_NONE);
+    const lv_font_t* f = sz.x > X(160) ? FONT(16) : FONT(20);
+    if (lv_obj_get_style_text_font(hdCall[i], LV_PART_MAIN) != f) lv_obj_set_style_text_font(hdCall[i], f, 0);
+  }
+  lv_obj_set_style_text_color(hdCall[i], mode == mmdvm::MODE_DMR ? lv_color_hex(0xFF9A3C) : mode == mmdvm::MODE_YSF ? lv_color_hex(0xC9A0FF) : mode == mmdvm::MODE_P25 ? lv_color_hex(0xFF8A80) : mode == mmdvm::MODE_NXDN ? lv_color_hex(0x80D8FF) : mode == mmdvm::MODE_M17 ? lv_color_hex(0xB9F6CA) : COL_YEL, 0);
+  if (!rf && mode == mmdvm::MODE_DMR) snprintf(b, sizeof b, "%s\n%s  %u fr", via, to, frames);
+  else if (!rf) snprintf(b, sizeof b, "%s\n%u fr", via, frames);
+  else if (mode == mmdvm::MODE_DMR) snprintf(b, sizeof b, "%s  %s\n%u fr", to, rpt, frames);
+  else if (dbm) snprintf(b, sizeof b, "> %s\n%u fr  %d dBm", to, frames, dbm);
+  else snprintf(b, sizeof b, "> %s\n%u fr", to, frames);
+  setText(hdInfo[i], b); lv_obj_set_style_text_color(hdInfo[i], rf ? COL_VAL : COL_CYAN, 0);
+  hdLinkMode[i] = (rf || mode == mmdvm::MODE_DMR) ? 0 : mode == mmdvm::MODE_YSF ? 2 : mode == mmdvm::MODE_P25 ? 4 : mode == mmdvm::MODE_NXDN ? 5 : mode == mmdvm::MODE_M17 ? 6 : 1;
+  strlcpy(hdLinkVia[i], via, sizeof hdLinkVia[i]);
+}
+static void updateHeard(uint32_t now, const mmdvm::Info& m) {
+  static uint32_t seenRev = 0, seenMs = 0;
+  const uint32_t rev = calllog::revision(), newest = m.heardCount ? m.heard[0].ms : 0;
+  if (!hdMade || rev != seenRev || newest != seenMs) { heardLoadHistory(); seenRev = rev; seenMs = newest; }
+  int n = 0;
+  for (; n < m.heardCount && n < HD_N; n++) {
+    const mmdvm::Heard& h = m.heard[n];
+    heardShow(n, h.mode, h.src, h.isRf(), (long)((now - h.ms) / 1000), h.my, h.sfx, h.ur, h.via, h.rpt1, h.frames, h.rssi ? mmdvm::rssiDbm(h.rssi) : 0);
+  }
+  const time_t t = time(nullptr);
+  bool used[mmdvm::HEARD_N] = {};                                   // a live call that is already in the flash history is not listed twice
+  for (int k = 0; k < hdHistN && n < HD_N; k++) {
+    const calllog::Rec& r = hdHist[k];
+    bool dup = false;
+    for (int j = 0; j < m.heardCount && !dup; j++)
+      if (!used[j] && r.mode == m.heard[j].mode && r.frames == m.heard[j].frames && !strncmp(r.call, m.heard[j].my, sizeof r.call - 1)) dup = used[j] = true;
+    if (dup) continue;
+    const bool rf = (r.src & 0x0F) == 0;
+    char to[16]; calllog::toText(r, to, sizeof to);
+    const long age = (r.epoch && t > 1700000000 && (uint32_t)t >= r.epoch) ? (long)((uint32_t)t - r.epoch) : -1;
+    heardShow(n++, r.mode, rf ? "RF" : (r.src & 0x0F) == 1 ? "REF" : "NET", rf, age, r.call, r.sfx, to, rf ? "" : r.via, rf ? r.via : "", r.frames, r.rssi);
+  }
+  for (int i = n; i < hdMade; i++) lv_obj_add_flag(hdRow[i], LV_OBJ_FLAG_HIDDEN);
+  setText(hdNone, n ? "" : "nothing heard yet");
+}
+
 void update(uint32_t now) {
+  updateCal();
   static uint32_t last = 0;
   if (now - last < 150) return;
   last = now;
@@ -819,36 +994,7 @@ void update(uint32_t now) {
     btnColor(btnArm, &armCol, echo::armed() ? C_RED : C_BLUE);
   }
 
-  if (curPage == 1) {
-    for (int i = 0; i < 5; i++) {
-      if (i < m.heardCount) {
-        const mmdvm::Heard& h = m.heard[i];
-        const unsigned long age = (now - h.ms) / 1000;           // s, m, h, d: "REF 86405s" did not fit and wrapped
-        if (age < 100) snprintf(b, sizeof b, "%s %lus", h.src, age); else if (age < 6000) snprintf(b, sizeof b, "%s %lum", h.src, age / 60);
-        else if (age < 360000UL) snprintf(b, sizeof b, "%s %luh", h.src, age / 3600); else snprintf(b, sizeof b, "%s %lud", h.src, age / 86400);
-        setText(heardAge[i], b);
-        lv_obj_set_style_text_color(heardAge[i], h.isRf() ? COL_HEAD : COL_CYAN, 0);
-        snprintf(b, sizeof b, "%s%s%s", h.my, h.sfx[0] ? "/" : "", h.sfx); setText(heardCall[i], b);
-        {                                                        // a long callsign with suffix: the smaller font instead of cutting it off
-          lv_point_t sz; lv_text_get_size(&sz, b, FONT(20), 0, 0, LV_COORD_MAX, LV_TEXT_FLAG_NONE);
-          const lv_font_t* f = sz.x > X(160) ? FONT(16) : FONT(20);
-          if (lv_obj_get_style_text_font(heardCall[i], LV_PART_MAIN) != f) lv_obj_set_style_text_font(heardCall[i], f, 0);
-        }
-        lv_obj_set_style_text_color(heardCall[i], h.mode == mmdvm::MODE_DMR ? lv_color_hex(0xFF9A3C) : h.mode == mmdvm::MODE_YSF ? lv_color_hex(0xC9A0FF) : h.mode == mmdvm::MODE_P25 ? lv_color_hex(0xFF8A80) : h.mode == mmdvm::MODE_NXDN ? lv_color_hex(0x80D8FF) : h.mode == mmdvm::MODE_M17 ? lv_color_hex(0xB9F6CA) : COL_YEL, 0);
-        // two lines, so that a long reflector / network name does not push the rest off the screen
-        if (!h.isRf() && h.mode == mmdvm::MODE_DMR) snprintf(b, sizeof b, "%s\n%s  %u fr", h.via, h.ur, h.frames);
-        else if (!h.isRf()) snprintf(b, sizeof b, "%s\n%u fr", h.via, h.frames);
-        else if (h.mode == mmdvm::MODE_DMR) snprintf(b, sizeof b, "%s  %s\n%u fr", h.ur, h.rpt1, h.frames);
-        else if (h.rssi) snprintf(b, sizeof b, "> %s\n%u fr  %d dBm", h.ur, h.frames, mmdvm::rssiDbm(h.rssi));
-        else snprintf(b, sizeof b, "> %s\n%u fr", h.ur, h.frames);
-        setText(heardInfo[i], b); lv_obj_set_style_text_color(heardInfo[i], h.isRf() ? COL_VAL : COL_CYAN, 0);
-      } else {
-        setText(heardAge[i], ""); setText(heardInfo[i], "");
-        setText(heardCall[i], "");
-      }
-    }
-    setText(heardNone, m.heardCount ? "" : "nothing heard yet");
-  }
+  if (curPage == 1) updateHeard(now, m);
 
   if (curPage == 2) {
     snprintf(b, sizeof b, "%.4f MHz  %s   (hold RADIO: presets)", (double)(c.rxHz + c.rxOffsetHz) / 1e6, modeName(c));
@@ -875,8 +1021,7 @@ void update(uint32_t now) {
     const int layout = dvl() ? 10 + dvl()->modeSel() : wantDmr;
     if (linkLaid != layout) {
       linkLaid = layout; refSig[0] = 0;
-      lv_obj_set_width(btnRefProto, X(wantDmr ? 238 : 116));
-      if (wantDmr) lv_obj_add_flag(btnRefMod, LV_OBJ_FLAG_HIDDEN); else lv_obj_remove_flag(btnRefMod, LV_OBJ_FLAG_HIDDEN);
+      lv_obj_remove_flag(btnRefMod, LV_OBJ_FLAG_HIDDEN);
       if (dvl() && dvl()->modeSel() != dv::SEL_M17) lv_obj_add_flag(btnRefMod, LV_OBJ_FLAG_HIDDEN);
       if (dvl()) lv_obj_add_flag(btnRefProto, LV_OBJ_FLAG_HIDDEN); else lv_obj_remove_flag(btnRefProto, LV_OBJ_FLAG_HIDDEN);
     }
@@ -909,7 +1054,8 @@ void update(uint32_t now) {
       const uint32_t tg = dmrnet::talkgroup();
       if (tg) snprintf(b, sizeof b, "TG %lu", (unsigned long)tg); else strlcpy(b, "default talkgroups", sizeof b);
       setText(lTarget, b);
-      btnText(btnRefProto, "DEFAULT TALKGROUPS");
+      btnText(btnRefProto, "DEFAULT TGs");
+      btnText(btnRefMod, dmrnet::universal() ? "UNIVERSAL: ON" : "UNIVERSAL: OFF"); btnColor(btnRefMod, &modCol, dmrnet::universal() ? C_GREEN : C_PURPLE);
       btnText(btnRefLink, dmrnet::enabled() ? "DISCONNECT" : "CONNECT");
       btnColor(btnRefLink, &refCol, dmrnet::enabled() ? C_RED : C_GREEN);
       const int rc = min(dmrnet::recentCount(), 8);

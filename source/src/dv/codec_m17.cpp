@@ -2,6 +2,7 @@
 // M17) and M17Gateway's M17Network.cpp (GPL v2, G4KLX). Needs hat firmware 1.6 or newer (see mmdvm::modeSupported).
 // Any CAN is accepted from the radio, and transmissions use the last one heard (0 until then). Encrypted calls are ignored.
 #include "dv_link.h"
+#include "../calib.h"
 #include <esp_random.h>
 #include "../vendor/Defines.h"
 #include "../vendor/M17Defines.h"
@@ -48,6 +49,7 @@ protected:
     memcpy(f, d + 2, sizeof f); memcpy(tmp, f, sizeof f);
     decorrelate(f, tmp); memcpy(f, tmp, sizeof f);
     interleave(tmp, f);
+    if (calib::active()) { if (d[0] != TAG_HEADER) calib::m17Frame(f + SYNC); return; }     // offset calibration: only counted
     CM17Convolution conv;
 
     if (d[0] == TAG_HEADER) {

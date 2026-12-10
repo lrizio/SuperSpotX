@@ -26,6 +26,9 @@ bool sendDmrd(uint8_t seq, uint32_t src, uint32_t dst, uint8_t flags, uint32_t s
 
 enum { RECENT_MAX = 8 };
 bool setTalkgroup(uint32_t tg);          // static talkgroup asked of the master (saved; reconnects if on). 0 = the default list
+bool universal();                         // universal channel: group calls from the radio go to the selected talkgroup, whatever the channel sends
+void setUniversal(bool on);
+uint32_t txDst(uint32_t dst, bool group);   // the destination to send to the network for a call from the radio
 uint32_t talkgroup();                    // 0 = default list
 int recentCount();
 uint32_t recentTg(int i);

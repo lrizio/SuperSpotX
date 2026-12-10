@@ -1,4 +1,5 @@
 #include "dv_link.h"
+#include "../calib.h"
 #include <WiFi.h>
 #include <esp_heap_caps.h>
 #include "config.h"
@@ -195,6 +196,7 @@ static const char* txBlock(int sel) {
 static uint8_t heardMode(int sel) { return sel == SEL_P25 ? mmdvm::MODE_P25 : sel == SEL_NXDN ? mmdvm::MODE_NXDN : mmdvm::MODE_M17; }
 
 bool Link::netBegin(const char* src, const char* dst) {
+  if (calib::active()) return false;                                                // do not transmit while calibrating
   if (tx != Tx::IDLE || millis() - doneMs < 700) return false;
   if (rfFrames && millis() - lastRfMs < 1000) return false;                         // half duplex: our own radio is talking
   if (!ring) { ring = (Item*)heap_caps_malloc(RING * sizeof(Item), MALLOC_CAP_SPIRAM); if (!ring) return false; }

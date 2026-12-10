@@ -59,6 +59,7 @@ void add(const mmdvm::Heard& h, uint32_t epoch) {
 }
 
 int count() { return stored; }
+uint32_t revision() { return seq; }
 
 void toText(const Rec& r, char* out, size_t n) {
   snprintf(out, n, "%s%.8s", (r.src & TO_ID) ? "ID " : (r.src & TO_TG) ? "TG " : "", r.to);

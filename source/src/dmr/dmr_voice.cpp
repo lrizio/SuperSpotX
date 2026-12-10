@@ -2,6 +2,7 @@
 #include "dmr_voice.h"
 #include "dmr_net.h"
 #include "dmr_burst.h"
+#include "../calib.h"
 #include "config.h"
 #include "../modem/mmdvm.h"
 #include "../dstar/echo.h"
@@ -58,11 +59,11 @@ static struct {
 
 static void netSend(uint8_t frameType, uint8_t low, const uint8_t* burst) {
   const uint8_t flags = F_SLOT2 | (rf.lc.group ? 0 : F_PRIVATE) | (uint8_t)(frameType << 4) | (low & 0x0F);
-  if (dmrnet::sendDmrd(rf.seq, rf.lc.src, rf.lc.dst, flags, rf.id, burst)) { rf.seq++; rf.sent++; }
+  if (dmrnet::sendDmrd(rf.seq, rf.lc.src, dmrnet::txDst(rf.lc.dst, rf.lc.group), flags, rf.id, burst)) { rf.seq++; rf.sent++; }
 }
 static void netSendLc(uint8_t dataType) {                         // a header / terminator we have to make ourselves
   uint8_t b[33];
-  dmrburst::buildFullLc(b, mmdvm::config().dmrColorCode, dataType, rf.lc.group, rf.lc.dst, rf.lc.src, rf.lc.fid, rf.lc.opts);
+  dmrburst::buildFullLc(b, mmdvm::config().dmrColorCode, dataType, rf.lc.group, dmrnet::txDst(rf.lc.dst, rf.lc.group), rf.lc.src, rf.lc.fid, rf.lc.opts);
   netSend(FT_DATA_SYNC, dataType, b); rf.made++;
 }
 static void forwardVoice(const uint8_t* f34) {
@@ -169,7 +170,7 @@ void onNetPacket(const uint8_t* p) {
   if (!group && dst != devname::ownId()) return;
   const uint32_t now = millis();
   if (tx == Tx::IDLE) {
-    if (term || (sid == doneStream && now - doneMs < 3000) || now - doneMs < 300) return;
+    if (term || (sid == doneStream && now - doneMs < 3000) || now - doneMs < 300 || calib::active()) return;     // no transmitting while calibrating
     if (rf.active && now - rf.lastMs < 1000) return;
     if (!ring) ring = (uint8_t (*)[33])ps_malloc(RING * 33);
     if (!ring) return;

@@ -2,6 +2,7 @@
 // voice only (data units are ignored). The NAC is the standard 0x293.
 #include "../devname.h"
 #include "dv_link.h"
+#include "../calib.h"
 #include "../vendor/Defines.h"
 #include "../vendor/P25Defines.h"
 #include "../vendor/P25Audio.h"
@@ -38,9 +39,10 @@ protected:
     if (d[0] == TAG_LOST) { if (rfAudio) endRf(nullptr); rfIdle(); return; }
     if (len < 2 + (int)P25_TERM_FRAME_LENGTH_BYTES) return;
     const bool sync = d[1] == 0x01;
-    if (!sync && !rfAudio) return;
+    if (!sync && !rfAudio && !calib::active()) return;
     uint8_t* f = d + 2;
     const bool valid = nid.decode(f);
+    if (calib::active()) { calib::frame(valid); return; }       // offset calibration: only counted
     if (!rfAudio && !valid) return;
     uint8_t duid = nid.getDUID();
     if (!valid) {                                            // follow the normal order when the NID was damaged
@@ -128,7 +130,7 @@ private:
       uint8_t b[22]; memset(b, 0, sizeof b); memcpy(b, r.tpl, r.len);
       if (first) {
         if (i == 2) { b[1] = rfData.getLCF(); b[2] = rfData.getMFId(); }
-        if (i == 3) put24(b + 1, rfData.getDstId());
+        if (i == 3) put24(b + 1, (rfData.getLCF() == P25_LCF_GROUP && tg) ? tg : rfData.getDstId());   // group calls carry the linked talkgroup, whatever the radio is set to (as NXDN)
         if (i == 4) put24(b + 1, rfData.getSrcId());
       } else {
         if (i == 2) memcpy(b + 1, mi + 0, 3);
