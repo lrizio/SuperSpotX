@@ -113,9 +113,9 @@ td,th{padding:7px 4px;font-size:13px}
 <div class="row">Night level <input type="range" id="scNight" min="1" max="100" style="width:160px" oninput="$('scNightV').textContent=this.value+' %'" onchange="cmd('screen',{night:this.value})"><span id="scNightV" class="big">-</span><button class="p" id="scNightB" onclick="cmd('screen',{night_on:S.screen.night_on?0:1})">NIGHT</button></div>
 <div class="row"><label><input type="checkbox" id="scAlert" onchange="cmd('screen',{alert:this.checked?1:0})"> wake the screen when a call arrives (even when dimmed or at night)</label></div>
 <div class="dim">Night mode keeps the screen at the night level until you switch it off (a dark car or room). On the touch screen: tap the SuperSpot name at the top. A touch brings a dimmed screen back to day brightness.</div></div>
-<div class="card"><h2>Frequency</h2><div class="row"><input id="freqIn" size="10" inputmode="decimal"> MHz <button onclick="cmd('freq',{v:val('freqIn')})">SET</button></div>
+<div class="card"><h2>Frequency</h2><div class="row"><input id="freqIn" size="10" inputmode="decimal" oninput="edited.freqIn=1" onkeydown="if(event.key=='Enter')sendEdit('freq','freqIn')"> MHz <button onclick="sendEdit('freq','freqIn')">SET</button></div>
 <div class="dim" id="freqMsg">Any VHF or UHF frequency the modem hardware supports. Simplex: receive and transmit on the same frequency. The modem refuses a frequency its hardware cannot do and the unit goes back to the old one.</div></div>
-<div class="card"><h2>Frequency offset <span id="offFor" class="dim"></span></h2><div class="row"><input id="offIn" size="8" inputmode="numeric"> Hz <button onclick="cmd('offset',{v:val('offIn')})">SAVE</button></div>
+<div class="card"><h2>Frequency offset <span id="offFor" class="dim"></span></h2><div class="row"><input id="offIn" size="8" inputmode="numeric" oninput="edited.offIn=1" onkeydown="if(event.key=='Enter')sendEdit('offset','offIn')"> Hz <button onclick="sendEdit('offset','offIn')">SAVE</button></div>
 <div class="dim">Applied to RX and TX and saved. These modems usually need about -475 Hz; YSF (C4FM) needs it right, D-STAR and DMR are more forgiving.</div></div>
 <div class="card"><h2>Echo test</h2><div class="row"><button id="armB" onclick="cmd('arm',{v:'toggle'})">ARM TX</button><button onclick="cmd('clear')">CLEAR COUNTERS</button></div>
 <div class="dim">ARM TX only affects the D-STAR echo test (UR = E). Reflector calls transmit whenever you are linked.</div></div>
@@ -173,6 +173,8 @@ function toast(t){var e=$('toast');e.textContent=t;e.style.display='block';clear
 function esc(s){return String(s==null?'':s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;')}
 function cmd(c,p){var b=new URLSearchParams();b.set('c',c);for(var k in (p||{}))b.set(k,p[k]);
  return fetch('/api/cmd',{method:'POST',body:b}).then(function(r){return r.json()}).then(function(j){toast((j.ok?'':'Error: ')+(j.msg||c));poll()}).catch(function(e){toast('No answer from the hotspot')})}
+var edited={};   // boxes being typed in: the refresh leaves them alone until SET
+function sendEdit(c,id){cmd(c,{v:val(id)}).then(function(){delete edited[id]})}
 function buildNav(){var h='';TABS.forEach(function(t){h+='<button class="tab'+(t[0]==tab?' act':'')+'" onclick="show(\''+t[0]+'\')">'+t[1]+'</button>'});$('nav').innerHTML=h}
 function show(t){tab=t;TABS.forEach(function(x){$('p-'+x[0]).classList.toggle('hide',x[0]!=t)});buildNav();if(t=='wifi')wifi();if(t=='link')render();if(t=='log')logRender();if(t=='sys')hostdb()}
 function loadCalls(){fetch('/api/calls?n=300').then(function(r){return r.json()}).then(function(a){var t='';a.forEach(function(c){var d=c.t?new Date(c.t*1000).toLocaleString([], {month:'short',day:'numeric',hour:'2-digit',minute:'2-digit'}):'-';t+='<tr><td>'+d+'</td><td'+(c.src=='RF'?'':' class="cy"')+'>'+c.src+'</td><td>'+c.mode+'</td><td>'+esc(c.call)+(c.sfx?'/'+esc(c.sfx):'')+'</td><td>'+esc(c.via)+'</td><td>'+(c.rssi||'')+'</td></tr>'});$('cTable').innerHTML=t;$('cNone').textContent=t?a.length+' calls shown (newest first). The time is from this device.':'no calls kept yet'}).catch(function(){toast('Could not load the history')})}
@@ -220,7 +222,7 @@ function render(){if(!S)return;var m=S.modem,mode=S.mode;
  $('hTable').innerHTML=t;$('hNone').textContent=t?'':'nothing heard yet (RF calls and calls from reflectors / the DMR network since the last clear)';
  // radio
  $('rKv').innerHTML='<b>State</b><span>'+m.state+(m.alive?'':' (silent)')+'</span><b>Version</b><span>'+esc(m.desc)+'</span><b>RX</b><span>'+fmtHz(m.rx_hz)+'</span><b>TX</b><span>'+fmtHz(m.tx_hz)+'</span><b>Power</b><span>'+m.power+' %</span><b>Offset</b><span>'+m.offset+' Hz</span><b>NAKs</b><span>'+m.naks+'</span>';
- if(document.activeElement!==$('offIn'))$('offIn').value=m.offset;if(document.activeElement!==$('freqIn'))$('freqIn').value=(m.freq_hz/1e6).toFixed(4);if(m.freq_msg)$('freqMsg').textContent=m.freq_msg;
+ if(!edited.offIn&&document.activeElement!==$('offIn'))$('offIn').value=m.offset;if(!edited.freqIn&&document.activeElement!==$('freqIn'))$('freqIn').value=(m.freq_hz/1e6).toFixed(4);if(m.freq_msg)$('freqMsg').textContent=m.freq_msg;
  (function(){if(document.activeElement!==$('pwrR')){$('pwrR').value=m.power;$('pwrV').textContent=m.power+' %'}
  var h='';S.presets.forEach(function(p,i){h+='<div class="row"><b>'+esc(p.name)+'</b> '+(p.hz/1e6).toFixed(4)+' MHz &nbsp;'+p.pwr+' % <button class="g" onclick="cmd('+"'preset_apply'"+',{v:'+i+'})">USE</button><button class="r" onclick="cmd('+"'preset_del'"+',{v:'+i+'})">DELETE</button></div>'});$('presetList').innerHTML=h})();
 (function(){var el=$('pfList'),ps=S.profiles||[],M=['','D-STAR','YSF','DMR','P25','NXDN','M17'];
