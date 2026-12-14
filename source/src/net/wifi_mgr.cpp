@@ -260,6 +260,8 @@ void begin() {
   WiFi.persistent(false);                                      // do not let the SDK rewrite its own config on every begin()
   WiFi.mode(WIFI_STA);
   WiFi.setAutoReconnect(false);                                // this manager owns reconnecting
+  WiFi.setScanMethod(WIFI_ALL_CHANNEL_SCAN);                   // with several access points of the same name (mesh), the default joins
+  WiFi.setSortMethod(WIFI_CONNECT_AP_BY_SIGNAL);               // the first one heard; join the strongest instead
   WiFi.setSleep(false);                                        // power save adds latency to the reflector traffic
   WiFi.setHostname(devname::host("superspotx").c_str());
   load();
