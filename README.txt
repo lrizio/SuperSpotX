@@ -26,6 +26,9 @@ Quick version (Windows)
   5. Plug in the board's USB-C and run:  pio run -t upload --upload-port COMn
   6. Join the Wi-Fi, change the web login (default admin/admin), set the frequency, link a reflector.
 
+Label (v0.1.25): on the web page, System tab, you can type a LABEL for the hotspot. Apps that read the hotspot (ShackDash,
+Hotspot Control) show it with the hotspot name; leave it blank and they show the linked reflector. Saving it needs the web login.
+
 Power: the display board takes 7-35 V DC at its VIN terminal (author's statement) - the author runs 12 V DC via Anderson Powerpoles on the case rear, or USB-C. See PDF section 2.1.
 
 Honest status: on the author's unit the modem answers and the screens/web page work; ON-AIR USE OF THIS BOARD HAS

@@ -54,7 +54,7 @@ static const char* HOSTNAME = "superspotx";
 static char wsToken[17] = "";
 static bool wsAuthed[WEBSOCKETS_SERVER_CLIENT_MAX];
 static uint32_t rebootAt = 0;
-static String devHost, devDisp;                      // device name (devname.h): shown name and network host name
+static String devHost, devDisp, devLabel;                      // device name (devname.h): shown name and network host name
 
 // Login: the user name and password live in flash (namespace "web"). Until they are changed the login is admin / admin.
 // Change them in the System tab, or go back to admin / admin with the serial command W.
@@ -134,7 +134,7 @@ static String stateJson() {
   String o; o.reserve(4300);
   o += "{";
   kv(o, "fw", FW_VERSION, true); kn(o, "uptime", now / 1000); kn(o, "heap", ESP.getFreeHeap()); kn(o, "boots", appBootCount()); kv(o, "reset", appResetReason());
-  kv(o, "host", devHost.c_str()); kv(o, "name", devDisp.c_str()); kn(o, "dmr_id", (long)dmrnet::id()); kn(o, "essid", devname::essid()); kn(o, "time", epoch()); kb(o, "secured", secured()); kv(o, "web_user", wUser.c_str()); kb(o, "btn_dark", appButtonTextDark());
+  kv(o, "host", devHost.c_str()); kv(o, "name", devDisp.c_str()); kv(o, "label", devLabel.c_str()); kn(o, "dmr_id", (long)dmrnet::id()); kn(o, "essid", devname::essid()); kn(o, "time", epoch()); kb(o, "secured", secured()); kv(o, "web_user", wUser.c_str()); kb(o, "btn_dark", appButtonTextDark());
   o += ",\"ap\":{"; kb(o, "on", wifimgr::apActive(), true); kv(o, "ssid", wifimgr::apActive() ? wifimgr::apSsid() : ""); kv(o, "pass", wifimgr::apActive() ? wifimgr::apPass() : ""); kn(o, "clients", wifimgr::apClients()); o += "}";
   o += ",\"wifi\":{"; kb(o, "ok", wifimgr::connected(), true); kv(o, "ssid", wifimgr::ssid().c_str()); kn(o, "rssi", wifimgr::rssi()); kv(o, "ip", wifimgr::ip().toString().c_str()); kv(o, "msg", wifimgr::lastMessage()); o += "}";
   o += ",\"net\":{"; kv(o, "internet", health::internetName(), true); kn(o, "quality", health::quality());
@@ -207,6 +207,7 @@ static String m5Json() {
   else if (dv::Link* l = dv::active()) { lk = l->linked(); if (lk) target = String(l->name()) + " " + l->target(); }
   else if (dextra::linked()) { lk = true; target = dextra::target(); }
   o += ",\"link\":{"; kv(o, "state", lk ? "linked" : "unlinked", true); kv(o, "target", target.c_str()); kn(o, "since", 0); o += "}";
+  kv(o, "label", devLabel.length() ? devLabel.c_str() : target.c_str()); kv(o, "label_set", devLabel.c_str());
   o += ",\"lastheard\":[";
   for (int i = 0; i < m.heardCount && i < 6; i++) {
     const mmdvm::Heard& h = m.heard[i]; if (i) o += ",";
@@ -704,6 +705,14 @@ static void handleLogin() {
   ok("login changed: the browser will ask for the new one");
 }
 
+static void handleLabel() {   // the free-text label shown next to the hotspot name; empty = follow the linked reflector
+  if (secured() && !credOk()) { server.requestAuthentication(BASIC_AUTH, "SuperSpot"); return; }
+  String t = server.arg("label"); t.trim();
+  if (t.length() > 24) return bad("label: at most 24 characters");
+  for (size_t i = 0; i < t.length(); i++) { const char ch = t[i]; if (ch < 32 || ch > 126 || strchr("<>\"\\", ch)) return bad("label: plain characters only, no < > quotes or backslash"); }
+  devname::saveLabel(t); devLabel = t;
+  ok(t.length() ? "label saved" : "label cleared: it now shows the linked reflector");
+}
 static void handleName() {
   if (secured() && !credOk()) { server.requestAuthentication(BASIC_AUTH, "SuperSpot"); return; }
   String n = server.arg("name"); n.trim();
@@ -741,7 +750,7 @@ void resetLogin() {                                                      // seri
 
 void begin() {
   loadLogin();
-  devDisp = devname::display(HOSTNAME); devHost = devname::host(HOSTNAME);
+  devDisp = devname::display(HOSTNAME); devHost = devname::host(HOSTNAME); devLabel = devname::label();
   snprintf(wsToken, sizeof wsToken, "%08lx%08lx", (unsigned long)esp_random(), (unsigned long)esp_random());
   server.on("/", HTTP_GET, []() {
     if (!authorised()) return;
@@ -779,6 +788,7 @@ void begin() {
   server.on("/api/cmd", HTTP_POST, handleCmd);
   server.on("/api/login", HTTP_POST, handleLogin);
   server.on("/api/name", HTTP_POST, handleName);
+  server.on("/api/label", HTTP_POST, handleLabel);
   server.on("/api/essid", HTTP_POST, handleEssid);
   server.on("/api/wifi", HTTP_GET, handleWifi);
   server.on("/api/hosts", HTTP_GET, handleHosts);

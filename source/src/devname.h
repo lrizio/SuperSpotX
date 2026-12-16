@@ -17,6 +17,8 @@ inline String host(const char* def) {
   return o.length() ? o : String(def);
 }
 inline void save(const String& name) { Preferences p; p.begin("devname", false); p.putString("name", name); p.end(); }
+inline String label() { Preferences p; p.begin("devname", false); String s = p.getString("label", ""); p.end(); return s; }
+inline void saveLabel(const String& t) { Preferences p; p.begin("devname", false); p.putString("label", t); p.end(); }
 inline int essid() {   // DMR ESSID (last two digits of the DMR login ID): saved value, else derived from this unit's MAC so no two boxes share an ID
   Preferences p; p.begin("devname", false); int v = p.getInt("essid", -1); p.end();
   if (v >= 0 && v <= 99) return v;
