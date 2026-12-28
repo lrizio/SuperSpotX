@@ -1,3 +1,4 @@
+#include "../devname.h"
 #include "dextra.h"
 #include <WiFi.h>
 #include <WiFiUdp.h>
@@ -86,8 +87,8 @@ static bool lookupHost(const char* n, IPAddress& ip) {
 
 static void ownCall(char* out8) {                            // our callsign padded to 8 with spaces
   memset(out8, ' ', 8);
-  int n = strlen(DMR_OWN_CALL); if (n > 7) n = 7;
-  memcpy(out8, DMR_OWN_CALL, n);
+  int n = strlen(devname::ownCall()); if (n > 7) n = 7;
+  memcpy(out8, devname::ownCall(), n);
 }
 
 static uint16_t crc16(const uint8_t* p, int n) {
@@ -114,7 +115,7 @@ static void sendLink() {
     if (step == 1) { static const uint8_t c1[5] = { 0x05, 0x00, 0x18, 0x00, 0x01 }; sendRaw(c1, 5); }
     else if (step == 2) {
       uint8_t p[28]; memset(p, 0, sizeof p); p[0] = 0x1C; p[1] = 0xC0; p[2] = 0x04; p[3] = 0x00;
-      int n = strlen(DMR_OWN_CALL); if (n > 8) n = 8; memcpy(p + 4, DMR_OWN_CALL, n);
+      int n = strlen(devname::ownCall()); if (n > 8) n = 8; memcpy(p + 4, devname::ownCall(), n);
       memcpy(p + 20, "DV019999", 8);
       sendRaw(p, 28);
     }
@@ -298,7 +299,7 @@ static void authTask(void*) {
   if (c.connect("auth.dstargateway.org", 20001, 5000)) {
     uint8_t b[56]; memset(b, ' ', sizeof b);
     b[0] = 0x38; b[1] = 0xC0; b[2] = 0x01; b[3] = 0x00;
-    int n = strlen(DMR_OWN_CALL); if (n > 7) n = 7; memcpy(b + 4, DMR_OWN_CALL, n);
+    int n = strlen(devname::ownCall()); if (n > 7) n = 7; memcpy(b + 4, devname::ownCall(), n);
     memcpy(b + 12, "DV019999", 8); memcpy(b + 28, "W7IB2", 5); memcpy(b + 40, "DHS0257", 7);
     c.write(b, sizeof b);
     uint32_t t = millis();
@@ -322,7 +323,7 @@ static void startSession() {
     Serial.println("[dextra] DPlus: registering with auth.dstargateway.org");
   } else {
     sendLink();
-    Serial.printf("[dextra] %s LINK sent to %s:%u as %s module %c -> %c\n", protoText(proto), refIp.toString().c_str(), curPort(), DMR_OWN_CALL, DSTAR_MODULE, refMod);
+    Serial.printf("[dextra] %s LINK sent to %s:%u as %s module %c -> %c\n", protoText(proto), refIp.toString().c_str(), curPort(), devname::ownCall(), DSTAR_MODULE, refMod);
   }
 }
 

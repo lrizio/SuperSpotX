@@ -298,7 +298,7 @@ static void pushHeardDmr(const dmrlc::Lc& lc) {
   for (int i = HEARD_N - 1; i > 0; i--) st.heard[i] = st.heard[i - 1];
   Heard& e = st.heard[0];
   e = Heard();
-  if (lc.src == devname::ownId()) strlcpy(e.my, DMR_OWN_CALL, sizeof e.my); else if (dmrdb::lookup(lc.src, e.my, sizeof e.my)) {} else snprintf(e.my, sizeof e.my, "%lu", (unsigned long)lc.src);
+  if (lc.src == devname::ownId()) strlcpy(e.my, devname::ownCall(), sizeof e.my); else if (dmrdb::lookup(lc.src, e.my, sizeof e.my)) {} else snprintf(e.my, sizeof e.my, "%lu", (unsigned long)lc.src);
   snprintf(e.ur, sizeof e.ur, "%s %lu", lc.group ? "TG" : "ID", (unsigned long)lc.dst);
   snprintf(e.rpt1, sizeof e.rpt1, "slot 2");
   e.ms = millis(); e.mode = MODE_DMR;

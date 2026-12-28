@@ -1,7 +1,7 @@
 // SuperSpotX pin map and constants: Waveshare ESP32-S3-Touch-LCD-5 + MMDVM hat. See WIRING.md.
 #pragma once
 
-#define FW_VERSION      "0.1.25"          // SuperSpotX: shown on screen; bump on every change
+#define FW_VERSION      "0.1.27"          // SuperSpotX: shown on screen; bump on every change
 
 // Modem UART on the TF card slot (no SD card is used). 3.3 V logic, no level shifter.
 #ifdef BOARD_VIEWE50
@@ -27,15 +27,16 @@
 #define RF_POWER_PCT    50               // default transmit power, percent; changeable on the Radio page
 #define DSTAR_MODULE    'D'
 
-// ===== EDIT THIS BLOCK BEFORE YOU BUILD: it identifies YOU. These are compile-time values (no screen or web setting changes them). =====
+// ===== YOUR STATION: set it on the web page (System tab) after flashing. It is saved on the unit; no rebuild is needed. =====
+// The values below are only the defaults used until you save your own there. You may leave them as they are, but do not transmit as N0CALL.
 // Your DMR ID (7 digits, from radioid.net) and callsign. Used as the callsign on every mode, and only calls from this DMR ID are forwarded to the DMR network.
-#define DMR_OWN_ID      1234567UL        // <-- your 7-digit DMR ID
-#define DMR_OWN_CALL    "N0CALL"         // <-- your callsign (up to 7 characters is used on D-STAR)
+#define DMR_OWN_ID      1234567UL        // default DMR ID (7 digits)
+#define DMR_OWN_CALL    "N0CALL"         // default callsign (up to 7 characters is used on D-STAR)
 
 // Station details sent to a DMR network in the login configuration.
-#define DMR_LATITUDE    (0.0)            // <-- decimal degrees, south and west negative
+#define DMR_LATITUDE    (0.0)            // decimal degrees, south and west negative
 #define DMR_LONGITUDE   (0.0)
 #define DMR_LOCATION    "Your town, grid"
 #define DMR_DESCRIPTION "Your country"
 #define DMR_URL         "https://www.qrz.com/db/N0CALL"
-#define FCS_LOCATOR     "AA00AA"         // <-- your 6-character Maidenhead locator, sent to FCS reflectors
+#define FCS_LOCATOR     "AA00AA"         // default Maidenhead locator, sent to FCS reflectors

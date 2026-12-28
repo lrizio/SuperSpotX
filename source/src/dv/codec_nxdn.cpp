@@ -1,3 +1,4 @@
+#include "../devname.h"
 // NXDN (4800 baud): modem frames <-> NXDNReflector "NXDND" packets. Follows MMDVMHost NXDNControl.cpp and the framing of
 // NXDNGateway NXDNNetwork.cpp (GPL v2, G4KLX), voice only. The 33 voice bytes of an NXDND packet are the same layout as
 // MMDVMHost's own network record: LICH, 4 SACCH bytes, then 2 x 14 bytes of voice or FACCH1.
@@ -199,7 +200,7 @@ protected:
 private:
   void sendControl(char op) {
     uint8_t p[17]; memcpy(p, "NXDN", 4); p[4] = op; memset(p + 5, ' ', 10);
-    const size_t n = strlen(DMR_OWN_CALL); memcpy(p + 5, DMR_OWN_CALL, n > 10 ? 10 : n);
+    const size_t n = strlen(devname::ownCall()); memcpy(p + 5, devname::ownCall(), n > 10 ? 10 : n);
     p[15] = tg >> 8; p[16] = tg;
     sendRaw(p, 17);
   }

@@ -134,7 +134,7 @@ static String stateJson() {
   String o; o.reserve(4300);
   o += "{";
   kv(o, "fw", FW_VERSION, true); kn(o, "uptime", now / 1000); kn(o, "heap", ESP.getFreeHeap()); kn(o, "boots", appBootCount()); kv(o, "reset", appResetReason());
-  kv(o, "host", devHost.c_str()); kv(o, "name", devDisp.c_str()); kv(o, "label", devLabel.c_str()); kn(o, "dmr_id", (long)dmrnet::id()); kn(o, "essid", devname::essid()); kn(o, "time", epoch()); kb(o, "secured", secured()); kv(o, "web_user", wUser.c_str()); kb(o, "btn_dark", appButtonTextDark());
+  kv(o, "host", devHost.c_str()); kv(o, "name", devDisp.c_str()); kv(o, "label", devLabel.c_str()); kn(o, "dmr_id", (long)dmrnet::id()); kn(o, "essid", devname::essid()); kv(o, "call", devname::ownCall()); kb(o, "call_set", devname::callSet()); kv(o, "loc", devname::station().loc); kv(o, "place", devname::station().place); kv(o, "country", devname::station().country); { char q[24]; snprintf(q, sizeof q, "%.5f", devname::station().lat); kv(o, "lat", q); snprintf(q, sizeof q, "%.5f", devname::station().lon); kv(o, "lon", q); } kn(o, "time", epoch()); kb(o, "secured", secured()); kv(o, "web_user", wUser.c_str()); kb(o, "btn_dark", appButtonTextDark());
   o += ",\"ap\":{"; kb(o, "on", wifimgr::apActive(), true); kv(o, "ssid", wifimgr::apActive() ? wifimgr::apSsid() : ""); kv(o, "pass", wifimgr::apActive() ? wifimgr::apPass() : ""); kn(o, "clients", wifimgr::apClients()); o += "}";
   o += ",\"wifi\":{"; kb(o, "ok", wifimgr::connected(), true); kv(o, "ssid", wifimgr::ssid().c_str()); kn(o, "rssi", wifimgr::rssi()); kv(o, "ip", wifimgr::ip().toString().c_str()); kv(o, "msg", wifimgr::lastMessage()); o += "}";
   o += ",\"net\":{"; kv(o, "internet", health::internetName(), true); kn(o, "quality", health::quality());
@@ -184,6 +184,7 @@ static String stateJson() {
   // DMR network
   o += ",\"dmr\":{"; kb(o, "enabled", dmrnet::enabled(), true); kb(o, "connected", dmrnet::connected()); kv(o, "state", dmrnet::stateName()); kv(o, "msg", dmrnet::message()); kv(o, "net", dmrnet::targetName());
   kn(o, "tg", dmrnet::talkgroup()); kv(o, "options", dmrnet::options()); kv(o, "tx_note", dmrvoice::lastTxNote());
+  kv(o, "host", dmrnet::host()); kn(o, "port", dmrnet::port()); kv(o, "net_name", dmrnet::targetName()); kv(o, "def_options", dmrnet::defaultOptions()); kb(o, "has_pass", dmrnet::hasPassword()); kn(o, "src", dmrnet::source());
   o += ",\"recent\":["; for (int i = 0; i < dmrnet::recentCount(); i++) { if (i) o += ","; o += String((unsigned long)dmrnet::recentTg(i)); } o += "]";
   const dmrnet::NetCall& nc = dmrnet::lastCall(); kn(o, "call_src", nc.src); kn(o, "call_tg", nc.dst); kn(o, "call_slot", nc.slot); kn(o, "call_age", nc.lastMs ? (long)(now - nc.lastMs) / 1000 : -1);
   o += "}}";
@@ -305,7 +306,7 @@ static void handleStatus() {
 
 // ── commands ──
 // Reset to Defaults: erase the saved settings so that each part starts with its built-in default after a restart.
-// KEPT: Wi-Fi networks and setup-network password ("wifi"), web login ("web"), device name and DMR ESSID ("devname"), the boot
+// KEPT: Wi-Fi networks and setup-network password ("wifi"), web login ("web"), device name, station details, DMR ID and ESSID ("devname"), DMR network login ("dmrcfg"), the boot
 // counter, the call history and the DMR ID list. A new saved setting must be added here (or deliberately left to be kept).
 static bool resetToDefaults() {
   dextra::unlink(); ysfnet::unlink(); dv::unlinkAll(); dmrnet::enable(false);      // say goodbye to a linked reflector first
@@ -724,6 +725,52 @@ static void handleName() {
   rebootAt = millis() + 1500;
 }
 
+static bool plainText(const String& t, size_t maxLen) {
+  if (t.length() > maxLen) return false;
+  for (size_t i = 0; i < t.length(); i++) { const char ch = t[i]; if (ch < 32 || ch > 126 || strchr("<>\"\\", ch)) return false; }
+  return true;
+}
+static void handleStation() {   // your callsign, locator and position: saved in flash, no recompile needed
+  if (secured() && !credOk()) { server.requestAuthentication(BASIC_AUTH, "SuperSpot"); return; }
+  String call = server.arg("call"); call.trim(); call.toUpperCase();
+  if (call.length() < 3 || call.length() > 10) return bad("callsign: 3 to 10 characters");
+  bool digit = false;
+  for (size_t i = 0; i < call.length(); i++) { const char ch = call[i]; if (isdigit((unsigned char)ch)) digit = true; if (!isalnum((unsigned char)ch) && ch != '/') return bad("callsign: letters, digits and / only"); }
+  if (!digit || call == "N0CALL") return bad("callsign: enter your own callsign");
+  String loc = server.arg("loc"); loc.trim(); loc.toUpperCase();
+  if (loc.length() != 4 && loc.length() != 6) return bad("locator: 4 or 6 characters, for example IO91WM");
+  for (size_t i = 0; i < loc.length(); i++) { const char ch = loc[i]; const bool want_letter = (i < 2) || (i >= 4); if (want_letter ? !(ch >= 'A' && ch <= 'X') : !isdigit((unsigned char)ch)) return bad("locator: for example IO91WM"); }
+  const double lat = server.arg("lat").toDouble(), lon = server.arg("lon").toDouble();
+  if (lat < -90 || lat > 90 || lon < -180 || lon > 180) return bad("position: latitude -90 to 90, longitude -180 to 180 (south and west negative)");
+  String place = server.arg("place"), country = server.arg("country"); place.trim(); country.trim();
+  if (!plainText(place, 20) || !plainText(country, 19)) return bad("town and country: plain characters, at most 20 and 19");
+  devname::saveStation(call, loc, lat, lon, place, country);
+  Serial.printf("[web] station set: %s %s\n", call.c_str(), loc.c_str());
+  ok("saved: restarting to use the new callsign");
+  rebootAt = millis() + 1500;
+}
+
+static void handleDmrNet() {   // the DMR network login (server, port, password): saved in flash. The password is never sent back to the browser.
+  if (secured() && !credOk()) { server.requestAuthentication(BASIC_AUTH, "SuperSpot"); return; }
+  String host = server.arg("host"); host.trim();
+  if (!host.length()) { dmrnet::saveNetwork("", 0, "", "", ""); ok("saved network removed: restarting"); rebootAt = millis() + 1500; return; }
+  if (host.length() > 63) return bad("server: at most 63 characters");
+  for (size_t i = 0; i < host.length(); i++) { const char ch = host[i]; if (!isalnum((unsigned char)ch) && ch != '.' && ch != '-') return bad("server: a host name or IP address, without http:// or a port"); }
+  const long port = server.arg("port").toInt();
+  if (port < 1 || port > 65535) return bad("port: 1 to 65535 (usually 62031)");
+  String pass = server.arg("pass");
+  if (!pass.length()) {                                            // keep the current password only for the same server, so it cannot be redirected
+    if (!host.equalsIgnoreCase(dmrnet::host()) || !dmrnet::hasPassword()) return bad("password: type the network password");
+    pass = dmrnet::savedPassword();
+  }
+  String name = server.arg("name"), opts = server.arg("options"); name.trim(); opts.trim();
+  if (!plainText(pass, 64) || !plainText(name, 39) || !plainText(opts, 159)) return bad("plain characters only (password 64, name 39, options 159 at most)");
+  dmrnet::saveNetwork(host.c_str(), (uint16_t)port, pass.c_str(), opts.c_str(), name.c_str());
+  Serial.printf("[web] DMR network set: %s:%ld\n", host.c_str(), port);
+  ok("saved: restarting to use the new DMR network");
+  rebootAt = millis() + 1500;
+}
+
 static void handleEssid() {
   if (secured() && !credOk()) { server.requestAuthentication(BASIC_AUTH, "SuperSpot"); return; }
   String d = server.arg("dmrid"); d.trim();                               // optional: your own DMR ID (6-7 digits); empty = leave as is
@@ -790,6 +837,8 @@ void begin() {
   server.on("/api/name", HTTP_POST, handleName);
   server.on("/api/label", HTTP_POST, handleLabel);
   server.on("/api/essid", HTTP_POST, handleEssid);
+  server.on("/api/station", HTTP_POST, handleStation);
+  server.on("/api/dmrnet", HTTP_POST, handleDmrNet);
   server.on("/api/wifi", HTTP_GET, handleWifi);
   server.on("/api/hosts", HTTP_GET, handleHosts);
   server.on("/api/hostdb", HTTP_GET, []() { if (authorised()) sendJson(hostdb::statusJson()); });

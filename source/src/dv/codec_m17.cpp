@@ -1,3 +1,4 @@
+#include "../devname.h"
 // M17 voice streams: modem frames <-> mrefd reflector packets. Follows MMDVMHost M17Control.cpp (the last release that had
 // M17) and M17Gateway's M17Network.cpp (GPL v2, G4KLX). Needs hat firmware 1.6 or newer (see mmdvm::modeSupported).
 // Any CAN is accepted from the radio, and transmissions use the last one heard (0 until then). Encrypted calls are ignored.
@@ -26,7 +27,7 @@ static void interleave(const uint8_t* in, uint8_t* out) {
     putBit(out, M17_INTERLEAVER[i] + M17_SYNC_LENGTH_BITS, getBit(in, i + M17_SYNC_LENGTH_BITS));
 }
 static void decorrelate(const uint8_t* in, uint8_t* out) { for (unsigned i = SYNC; i < M17_FRAME_LENGTH_BYTES; i++) out[i] = in[i] ^ M17_SCRAMBLER[i]; }
-static void own9(char* out) { snprintf(out, 10, "%-7.7sH", DMR_OWN_CALL); }          // "N0CALL H", as M17Gateway does for a hotspot
+static void own9(char* out) { snprintf(out, 10, "%-7.7sH", devname::ownCall()); }          // "N0CALL H", as M17Gateway does for a hotspot
 
 class M17Link : public Link {
 public:
@@ -149,7 +150,7 @@ private:
   }
   // MMDVMHost sends reflector calls to RF with the hotspot as source and the caller in the callsign "meta" field
   void relayLsf() {
-    netLsf.setSource(DMR_OWN_CALL);
+    netLsf.setSource(devname::ownCall());
     netLsf.setCAN(can);
   }
   void startRf() {

@@ -13,6 +13,7 @@ static const Common DSTAR[] = {
   {"REF001 C", "REF001 C  worldwide"},
   {"REF030 C", "REF030 C  busy, US"},
   {"REF023 B", "REF023 B  Australia"},
+  {"REF023 C", "REF023 C  Australia"},
   {"XRF757 D", "XRF757 D"},
 };
 static const Common YSF[] = {

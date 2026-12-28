@@ -103,11 +103,11 @@ protected:
 private:
   void sendControl(uint8_t op) {
     uint8_t p[11]; p[0] = op; memset(p + 1, ' ', 10);
-    const size_t n = strlen(DMR_OWN_CALL); memcpy(p + 1, DMR_OWN_CALL, n > 10 ? 10 : n);
+    const size_t n = strlen(devname::ownCall()); memcpy(p + 1, devname::ownCall(), n > 10 ? 10 : n);
     sendRaw(p, 11);
   }
   static void callsignFor(uint32_t id, char* out, size_t n) {
-    if (id == devname::ownId()) strlcpy(out, DMR_OWN_CALL, n);
+    if (id == devname::ownId()) strlcpy(out, devname::ownCall(), n);
     else if (!dmrdb::lookup(id, out, n)) snprintf(out, n, "%lu", (unsigned long)id);
   }
   // the radio's LDUs are sent one behind, as MMDVMHost does, so that the last one can carry the end record

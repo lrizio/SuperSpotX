@@ -87,23 +87,65 @@ bool setTalkgroup(uint32_t tg) {
   return true;
 }
 
+// ── network login: saved from the web page (flash, namespace "dmrcfg"), else dmr_secrets.h if it was built in, else none ──
+static int cfgSrc = 0;                                            // 0 none, 1 web page, 2 dmr_secrets.h
+static bool passSet = false;
+const char* host() { return tHost; }
+uint16_t port() { return tPort; }
+const char* defaultOptions() { return defOpts; }
+bool hasPassword() { return passSet; }
+int source() { return cfgSrc; }
+
+static uint32_t loginId(uint32_t fallback) { return (devname::dmrId() ? devname::dmrId() : fallback) * 100 + (uint32_t)devname::essid(); }
+
+static void loadTarget() {
+  Preferences p; p.begin("dmrcfg", false);
+  const String h = p.getString("host", "");
+  if (h.length()) {
+    setTarget(h.c_str(), p.getUShort("port", 62031), loginId(devname::ownId()), p.getString("pass", "").c_str(), p.getString("opts", "").c_str(), p.getString("name", "").c_str());
+    cfgSrc = 1;
+  }
+  p.end();
+#ifdef HAVE_DMR_SECRETS
+  if (!cfgSrc) {
+    setTarget(DMRNET_HOST, DMRNET_PORT, loginId((uint32_t)(DMRNET_ID / 100)), DMRNET_PASSWORD, DMRNET_OPTIONS, DMRNET_NAME);
+    cfgSrc = 2;
+  }
+#endif
+  passSet = tPass[0] != 0;
+  strlcpy(defOpts, tOpts, sizeof defOpts);
+}
+
+bool saveNetwork(const char* host, uint16_t port, const char* password, const char* options, const char* name) {
+  Preferences p; p.begin("dmrcfg", false);
+  if (!host[0]) p.clear();                                        // empty server: forget the web settings
+  else {
+    p.putString("host", host); p.putUShort("port", port); p.putString("opts", options); p.putString("name", name);
+    p.putString("pass", password);
+  }
+  p.end();
+  return true;
+}
+
+String savedPassword() {
+  if (cfgSrc == 0) return String();
+  return String(tPass);
+}
+
 void begin() {
   tgPrefs.begin("dmr", false);
   selTg = tgPrefs.getUInt("tg", 0);
   univ = tgPrefs.getBool("univ", false);
   nRecent = tgPrefs.getBytes("rec", recents, sizeof recents) / sizeof recents[0];
-#ifdef HAVE_DMR_SECRETS
-  setTarget(DMRNET_HOST, DMRNET_PORT, (devname::dmrId() ? devname::dmrId() : (uint32_t)(DMRNET_ID / 100)) * 100 + (uint32_t)devname::essid(), DMRNET_PASSWORD, DMRNET_OPTIONS, DMRNET_NAME);
-  strlcpy(defOpts, DMRNET_OPTIONS, sizeof defOpts);
+  loadTarget();
 #ifdef DMR_TEST_HOST                                              // bench build only: talk to tools/fake_master.py instead of a real network
-  setTarget(DMR_TEST_HOST, 62031, tId, "testpass123", DMRNET_OPTIONS, "TEST master");
+  setTarget(DMR_TEST_HOST, 62031, tId, "testpass123", defOpts, "TEST master");
+  cfgSrc = 2;
 #endif
+  if (!cfgSrc) { snprintf(msg, sizeof msg, "no network configured"); return; }
   applyOptions();
   snprintf(msg, sizeof msg, "off (%s)", targetName());
   if (tgPrefs.getBool("auto", false)) enable(true);               // stay on the network across reboots (dropped again if the mode is not DMR)
-#else
-  snprintf(msg, sizeof msg, "no network configured");
-#endif
 }
 
 static void closeSocket() { if (udpOpen) { udp.stop(); udpOpen = false; } }
@@ -149,17 +191,17 @@ static void sendConfig() {                                              // 302 b
   memcpy(b, "RPTC", 4); idBytes((uint8_t*)b + 4);
   const mmdvm::RfConfig& c = mmdvm::config();
   char t[40];
-  put(b, 8, 8, DMR_OWN_CALL);
+  put(b, 8, 8, devname::ownCall());
   snprintf(t, sizeof t, "%09lu", (unsigned long)(c.rxHz + c.rxOffsetHz)); put(b, 16, 9, t);
   snprintf(t, sizeof t, "%09lu", (unsigned long)(c.txHz + c.txOffsetHz)); put(b, 25, 9, t);
   snprintf(t, sizeof t, "%02u", 1U); put(b, 34, 2, t);                                  // power in watts (hotspot: 1)
   snprintf(t, sizeof t, "%02u", c.dmrColorCode); put(b, 36, 2, t);
-  snprintf(t, sizeof t, "%08f", (double)DMR_LATITUDE); put(b, 38, 8, t);
-  snprintf(t, sizeof t, "%09f", (double)DMR_LONGITUDE); put(b, 46, 9, t);
+  snprintf(t, sizeof t, "%08f", devname::station().lat); put(b, 38, 8, t);
+  snprintf(t, sizeof t, "%09f", devname::station().lon); put(b, 46, 9, t);
   put(b, 55, 3, "000");
-  put(b, 58, 20, DMR_LOCATION); put(b, 78, 19, DMR_DESCRIPTION);
+  put(b, 58, 20, devname::station().place); put(b, 78, 19, devname::station().country);
   b[97] = '4';                                                                         // 4 = simplex hotspot
-  put(b, 98, 124, DMR_URL);
+  { char u[64]; snprintf(u, sizeof u, "https://www.qrz.com/db/%s", devname::ownCall()); put(b, 98, 124, u); }
   snprintf(t, sizeof t, "SuperSpot4 v%s", FW_VERSION); put(b, 222, 40, t);
   put(b, 262, 40, "ESP32");
   sendRaw((const uint8_t*)b, sizeof b);

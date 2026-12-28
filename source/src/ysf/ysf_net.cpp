@@ -71,7 +71,7 @@ static const YsfHost* findYsf(uint32_t id) {
   return nullptr;
 }
 
-static void ownCall10(char* out) { memset(out, ' ', 10); int n = strlen(DMR_OWN_CALL); if (n > 10) n = 10; memcpy(out, DMR_OWN_CALL, n); }
+static void ownCall10(char* out) { memset(out, ' ', 10); int n = strlen(devname::ownCall()); if (n > 10) n = 10; memcpy(out, devname::ownCall(), n); }
 
 static void fcsName8(char* out) { snprintf(out, 9, "FCS%03d%02d", fcsNum, fcsRoom); }
 
@@ -187,7 +187,7 @@ static void sendPoll() {
   if (!isFcs) { uint8_t p[14]; memcpy(p, "YSFP", 4); ownCall10((char*)p + 4); sendRaw(p, 14); }
   else {
     uint8_t p[25]; memset(p, 0, sizeof p); memcpy(p, "PING", 4); memset(p + 4, ' ', 6);
-    int n = strlen(DMR_OWN_CALL); if (n > 6) n = 6; memcpy(p + 4, DMR_OWN_CALL, n);
+    int n = strlen(devname::ownCall()); if (n > 6) n = 6; memcpy(p + 4, devname::ownCall(), n);
     char nm[9]; fcsName8(nm); memcpy(p + 10, nm, 8);
     sendRaw(p, 25);
   }
@@ -195,7 +195,7 @@ static void sendPoll() {
 static void sendFcsInfo() {
   char b[101]; memset(b, ' ', 100); b[100] = 0;
   const mmdvm::RfConfig& c = mmdvm::config();
-  char t[48]; snprintf(t, sizeof t, "%9lu%9lu%-6.6s%-12.12s%7lu", (unsigned long)c.rxHz, (unsigned long)c.txHz, FCS_LOCATOR, "SuperSpot", (unsigned long)devname::ownId());
+  char t[48]; snprintf(t, sizeof t, "%9lu%9lu%-6.6s%-12.12s%7lu", (unsigned long)c.rxHz, (unsigned long)c.txHz, devname::station().loc, "SuperSpot", (unsigned long)devname::ownId());
   memcpy(b, t, strlen(t) < 100 ? strlen(t) : 100);
   sendRaw((const uint8_t*)b, 100);
 }
